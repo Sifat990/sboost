@@ -1,1 +1,1 @@
-{"apkUrl":"https://github.com/Sifat990/sboost/releases/download/v0.1.1/SBoostAI.apk","notes":"Companion app now auto-installs when you flash the module - no separate APK install needed.","versionCode":2,"versionName":"0.1.1"}
+{"versionCode": 3, "versionName": "0.1.2", "apkUrl": "https://github.com/Sifat990/sboost/releases/download/v0.1.2/SBoostAI.apk", "notes": "v0.1.2 hotfix: safe defaults after v0.1.1 post-boot freeze - ZRAM resize and background cleanup now opt-in (default off), 60s boot delay, safe-mode watchdog."}

@@ -4,7 +4,7 @@
 
 ui_print " "
 ui_print "  ===================================="
-ui_print "        S B o o s t   A I   v0.1.1"
+ui_print "        S B o o s t   A I   v0.1.2"
 ui_print "     Smart performance for 4GB RAM"
 ui_print "  ===================================="
 ui_print " "
@@ -12,7 +12,9 @@ ui_print "  - Per-app boost: select apps, get"
 ui_print "    Performance only where you want it"
 ui_print "  - Always Performance mode with"
 ui_print "    thermal + battery safety guards"
-ui_print "  - ZRAM / LMKD / I-O boot tunings"
+ui_print "  - v0.1.2 SAFE DEFAULTS: no ZRAM"
+ui_print "    resize, no kill-all, 60s boot"
+ui_print "    delay, safe-mode watchdog"
 ui_print "  - Thermal protection is NEVER"
 ui_print "    disabled. Fully reversible:"
 ui_print "    disable the module + reboot."
@@ -27,12 +29,19 @@ master_mode=smart
 base_mode=balanced
 pause_screen_off=1
 pause_low_battery=1
+zram_resize=0
+bg_cleanup=0
 app.ai.antigem=performance
 EOF
     ui_print "  Default config created (AntiGem pre-selected)."
 else
     ui_print "  Existing config kept."
+    # migrate: add v0.1.2 opt-in keys (default OFF) if missing
+    grep -q '^zram_resize=' /data/adb/sboost/config.conf || echo "zram_resize=0" >> /data/adb/sboost/config.conf
+    grep -q '^bg_cleanup=' /data/adb/sboost/config.conf || echo "bg_cleanup=0" >> /data/adb/sboost/config.conf
 fi
+# fresh boot-stability flags for the new version (safe_mode is kept)
+rm -f /data/adb/sboost/boot_pending /data/adb/sboost/boot_ok
 chmod 755 /data/adb/sboost
 chmod 644 /data/adb/sboost/config.conf
 

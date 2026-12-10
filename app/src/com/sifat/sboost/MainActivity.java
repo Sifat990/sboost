@@ -82,6 +82,7 @@ public class MainActivity extends Activity {
     private boolean watcherRunning = false;
     private String currentProfile = "balanced";
     private String guardState = "none";
+    private boolean safeMode = false;
     private String foregroundPkg = "";
     private int socTempC = -1;
     private int battTempC = -1;
@@ -295,6 +296,7 @@ public class MainActivity extends Activity {
                         + "[ -d " + SBoostConfig.MODULE_DIR + " ] && echo MODULE_PRESENT || echo MODULE_ABSENT; "
                         + "[ -f " + SBoostConfig.MODULE_DIR + "/disable ] && echo MODULE_DISABLED || echo MODULE_ENABLED; "
                         + "grep -E '^version=' " + SBoostConfig.MODULE_DIR + "/module.prop 2>/dev/null; "
+                        + "[ -f " + SBoostConfig.SAFE_MODE_PATH + " ] && echo SAFE_MODE_ON || echo SAFE_MODE_OFF; "
                         + "cat " + SBoostConfig.STATE_PATH + " 2>/dev/null; echo ---; "
                         + "sh " + SBoostConfig.MODULE_DIR + "/sboost/watcher_ctl.sh status 2>/dev/null; echo ---; "
                         + "for z in /sys/class/thermal/thermal_zone*; do echo \"TZ $(cat $z/type 2>/dev/null) $(cat $z/temp 2>/dev/null)\"; done; "
@@ -319,6 +321,7 @@ public class MainActivity extends Activity {
         modulePresent = false;
         moduleDisabled = false;
         watcherRunning = false;
+        safeMode = false;
         socTempC = -1;
         battTempC = -1;
         if (out == null) return;
@@ -327,6 +330,7 @@ public class MainActivity extends Activity {
             if (line.equals("0")) rootOk = true;
             else if (line.equals("MODULE_PRESENT")) modulePresent = true;
             else if (line.equals("MODULE_DISABLED")) moduleDisabled = true;
+            else if (line.equals("SAFE_MODE_ON")) safeMode = true;
             else if (line.startsWith("version=")) moduleVersion = line.substring(8);
             else if (line.startsWith("current_profile="))
                 currentProfile = line.substring(16);
@@ -449,6 +453,59 @@ public class MainActivity extends Activity {
         guards.addView(honest);
         content.addView(guards);
 
+        // advanced opt-ins (default OFF since v0.1.2 freeze hotfix)
+        content.addView(sectionTitle("Advanced (opt-in, default off)"));
+        LinearLayout adv = card();
+        if (safeMode) {
+            adv.addView(text("🛡 Safe mode is ON",
+                    14, ACCENT, true));
+            adv.addView(text(
+                    "আগের boot stable হয়নি বা watcher crash-loop করেছে বলে "
+                    + "Balanced forced আছে। ফোন এখন ঠিকঠাক চললে clear করো — "
+                    + "পরের boot থেকে normal mode ফিরবে।",
+                    12, MUTED, false));
+            Button clearSafe = actionButton("Clear safe mode");
+            clearSafe.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    bg.execute(new Runnable() {
+                        @Override public void run() {
+                            RootShell.run("rm -f " + SBoostConfig.SAFE_MODE_PATH);
+                            ui.post(new Runnable() {
+                                @Override public void run() {
+                                    Toast.makeText(MainActivity.this,
+                                            "Safe mode cleared",
+                                            Toast.LENGTH_SHORT).show();
+                                    refreshStatus(true);
+                                }
+                            });
+                        }
+                    });
+                }
+            });
+            adv.addView(clearSafe);
+        }
+        adv.addView(guardRow("ZRAM resize (experimental)",
+                "Boot-এর পর ZRAM বড় করার চেষ্টা। v0.1.1-এ এটাই freeze-এর "
+                + "প্রধান সন্দেহ — দরকার না হলে OFF রাখো। পরের reboot থেকে কার্যকর।",
+                config.zramResize, new CompoundButton.OnCheckedChangeListener() {
+                    @Override public void onCheckedChanged(CompoundButton b, boolean v) {
+                        if (suppressListeners) return;
+                        config.zramResize = v;
+                        saveConfigAsync("Could not save config (root?)");
+                    }
+                }));
+        adv.addView(guardRow("Background cleanup on boost",
+                "Boosted app-এ ঢুকলে background app kill করে RAM খালি করা "
+                + "(সর্বোচ্চ ৫ মিনিটে একবার)। Relaunch storm হতে পারে — default OFF।",
+                config.bgCleanup, new CompoundButton.OnCheckedChangeListener() {
+                    @Override public void onCheckedChanged(CompoundButton b, boolean v) {
+                        if (suppressListeners) return;
+                        config.bgCleanup = v;
+                        saveConfigAsync("Could not save config (root?)");
+                    }
+                }));
+        content.addView(adv);
+
         paintModeCards();
         updateDashboardDynamic();
     }
@@ -525,7 +582,7 @@ public class MainActivity extends Activity {
             case "always_performance": applyNow = "performance"; break;
             case "balanced": applyNow = "balanced"; break;
             case "battery": applyNow = "battery"; break;
-            default: applyNow = null; // smart: watcher decides within ~2s
+            default: applyNow = null; // smart: watcher decides within ~3s
         }
         bg.execute(new Runnable() {
             @Override public void run() {
@@ -561,7 +618,13 @@ public class MainActivity extends Activity {
         dynProfile.setText(OverlayService.prettyProfile(currentProfile)
                 + "  ·  " + prettyMode(config.masterMode));
         String guardText = "";
+        if (safeMode) {
+            guardText = "🛡 SAFE MODE — Balanced forced, heavy tunings off. "
+                    + "নিচের Advanced card থেকে clear করতে পারো।";
+        }
         switch (guardState) {
+            case "safe_mode":
+                break; // keep safe-mode text above
             case "thermal":
                 guardText = "🌡 Thermal guard active — ফোন ঠান্ডা হলে Performance ফিরবে";
                 break;
@@ -572,7 +635,7 @@ public class MainActivity extends Activity {
                 guardText = "Paused (battery below 20%)";
                 break;
             default:
-                if ("smart".equals(config.masterMode) && !foregroundPkg.isEmpty()) {
+                if (!safeMode && "smart".equals(config.masterMode) && !foregroundPkg.isEmpty()) {
                     guardText = "Foreground: " + foregroundPkg;
                 }
         }

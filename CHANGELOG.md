@@ -1,5 +1,36 @@
 # SBoost AI Changelog
 
+## v0.1.2 (2026-12-10) — freeze hotfix, safe defaults
+v0.1.1 froze/lagged the test phone (Redmi A4 5G, 4GB) severely right
+after boot; disabling the module recovered it. This release removes
+every aggressive default. **Not yet proven on-device — test carefully.**
+
+- **ZRAM resize OFF by default** (opt-in `zram_resize=1` / app toggle).
+  `swapoff` just after boot forcing compressed pages back into RAM is
+  the prime freeze suspect. Stock zram is now left untouched. If opted
+  in: only when swap in use ≤64MB, 20s swapoff timeout, target capped
+  at 75% RAM / 3GB, every failure path restores working swap.
+- **60s boot delay**: nothing runs until ~60s after boot_completed.
+- **Watcher lightened**: 3s poll (was 2s), daemon niced +10, `dumpsys`
+  foreground/screen fallbacks backed off to max once per 10s with
+  cached results, thermal-zone scan throttled to 15s.
+- **`vm.swappiness=60`** stock-like (was 100); 80 only in Always
+  Performance.
+- **`am kill-all` removed from default profiles** — opt-in
+  `bg_cleanup=1` / app toggle, max once per 5 minutes.
+- **LMKD props and I/O scheduler changes removed** — stock vendor
+  tuning stays in charge.
+- **Safe-mode watchdog**: if a boot never stabilises (freeze +
+  force-reboot) or the watcher crash-loops (5 starts/10min), the next
+  boot forces Balanced and skips heavy tunings until cleared in the
+  app (Dashboard → Advanced → Clear safe mode).
+- CPU freq writes are idempotent (skip if already set) and
+  range-validated; max is raised before the min floor.
+- App: Advanced opt-in toggles (ZRAM resize, background cleanup),
+  safe-mode banner + clear button. App 0.1.2 (versionCode 3).
+- Recovery unchanged: disable the module in KernelSU + reboot returns
+  fully to stock.
+
 ## v0.1.1 (2026-12-10)
 - **Companion app auto-install**: `SBoostAI.apk` is now bundled inside
   the module zip. Flashing the module installs the app right away when

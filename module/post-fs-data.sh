@@ -1,11 +1,6 @@
 #!/system/bin/sh
-# SBoost AI - early boot: set LMKD props before lmkd reads them.
-# Conservative values only (see boot_tune.sh for the same set re-applied
-# after boot). Nothing here can block or break boot.
-
-if command -v resetprop >/dev/null 2>&1; then
-    resetprop ro.lmk.psi_complete_stall_ms 1000 2>/dev/null
-    resetprop ro.lmk.psi_partial_stall_ms 200 2>/dev/null
-    resetprop ro.lmk.swap_free_low_percentage 5 2>/dev/null
-    resetprop ro.lmk.thrashing_limit 40 2>/dev/null
-fi
+# SBoost AI - early boot: intentionally a no-op since v0.1.2.
+# v0.1.x set ro.lmk.* props here to make lmkd more patient; on a 4GB
+# phone that lets memory pressure build until direct-reclaim stalls
+# feel like a freeze. Stock vendor LMKD tuning stays in charge.
+exit 0

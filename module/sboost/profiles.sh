@@ -67,8 +67,11 @@ sb_apply_policy() {
             sb_write_node "$_p/schedutil/up_rate_limit_us" "500" >/dev/null
             sb_write_node "$_p/schedutil/down_rate_limit_us" "20000" >/dev/null
             _floor=$(sb_pick_freq "$_p" $(( _max * 40 / 100 )))
-            [ -n "$_floor" ] && sb_write_node "$_p/scaling_min_freq" "$_floor" >/dev/null
             sb_write_node "$_p/scaling_max_freq" "$_max" >/dev/null
+            case "$_floor" in ''|*[!0-9]*) _floor="" ;; esac
+            if [ -n "$_floor" ] && [ "$_floor" -ge "$_min" ] && [ "$_floor" -le "$_max" ]; then
+                sb_write_node "$_p/scaling_min_freq" "$_floor" >/dev/null
+            fi
             ;;
         battery)
             # slow ramp up, stock floor, ceiling ~70% of max
@@ -76,13 +79,16 @@ sb_apply_policy() {
             sb_write_node "$_p/schedutil/down_rate_limit_us" "1000" >/dev/null
             sb_write_node "$_p/scaling_min_freq" "$_min" >/dev/null
             _cap=$(sb_pick_freq "$_p" $(( _max * 70 / 100 )))
-            [ -n "$_cap" ] && sb_write_node "$_p/scaling_max_freq" "$_cap" >/dev/null
+            case "$_cap" in ''|*[!0-9]*) _cap="" ;; esac
+            if [ -n "$_cap" ] && [ "$_cap" -ge "$_min" ] && [ "$_cap" -le "$_max" ]; then
+                sb_write_node "$_p/scaling_max_freq" "$_cap" >/dev/null
+            fi
             ;;
         *) # balanced - stock-like
             sb_write_node "$_p/schedutil/up_rate_limit_us" "1000" >/dev/null
             sb_write_node "$_p/schedutil/down_rate_limit_us" "1000" >/dev/null
-            sb_write_node "$_p/scaling_min_freq" "$_min" >/dev/null
             sb_write_node "$_p/scaling_max_freq" "$_max" >/dev/null
+            sb_write_node "$_p/scaling_min_freq" "$_min" >/dev/null
             ;;
     esac
 }
@@ -102,14 +108,15 @@ sb_apply_uclamp() {
 }
 
 sb_background_cleanup() {
-    # free RAM for the boosted app; throttled to once per 60s.
-    # am kill-all only kills cached/background processes - never the
-    # foreground app and never system-critical processes.
+    # OPT-IN ONLY since v0.1.2 (bg_cleanup=1, default off): kill-all
+    # causes a relaunch storm on 4GB phones. Max once per 5 minutes,
+    # and only when entering Performance (apply runs on change only).
+    [ "$CFG_BG_CLEANUP" = "1" ] || return 0
     _stamp="$SBOOST_DATA/.last_cleanup"
     _now=$(date +%s 2>/dev/null || echo 0)
     _last=$(cat "$_stamp" 2>/dev/null || echo 0)
     case "$_last" in ''|*[!0-9]*) _last=0 ;; esac
-    if [ $(( _now - _last )) -ge 60 ]; then
+    if [ $(( _now - _last )) -ge 300 ]; then
         echo "$_now" > "$_stamp" 2>/dev/null
         am kill-all >/dev/null 2>&1
         sb_log "background cleanup (am kill-all)"
@@ -117,6 +124,7 @@ sb_background_cleanup() {
 }
 
 sb_apply_profile() {
+    sb_load_config
     _profile="$1"
     case "$_profile" in performance|balanced|battery) ;; *)
         sb_log "apply_profile: unknown profile '$_profile', ignoring"

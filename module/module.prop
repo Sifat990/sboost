@@ -1,7 +1,7 @@
 id=sboost
 name=SBoost AI
-version=v0.1.1
-versionCode=2
+version=v0.1.2
+versionCode=3
 author=Sifat
 description=Smart per-app performance profiles + battery saving for 4GB RAM phones. Select apps to boost, everything else stays battery-friendly. No thermal disabling, fully reversible.
 updateJson=https://raw.githubusercontent.com/Sifat990/sboost/main/update.json

@@ -6,12 +6,11 @@
 #                         anything else gets base_mode
 #   always_performance -> Performance locked on; guards can pause it
 #   balanced / battery -> fixed profile, watcher only watches config
+#   safe mode (file)   -> Balanced forced, whatever the config says
 #
-# Guards (never disable hardware thermal protection):
-#   thermal     -> battery >=45C or SoC >=85C steps down to Balanced
-#                  until ~5C cooler (applies whenever Performance wanted)
-#   screen_off  -> optional pause for always_performance (default on)
-#   low_battery -> optional pause below 20% for always_performance
+# v0.1.2 safety: 3s poll, daemon niced to +10, dumpsys calls backed off
+# and cached in common.sh (called without $(...) so caches persist),
+# thermal scan throttled. The watcher must never be a load source.
 
 MODDIR="${0%/*}"
 if [ -f "$MODDIR/common.sh" ]; then
@@ -22,73 +21,91 @@ elif [ -f "$MODDIR/sboost/common.sh" ]; then
     . "$MODDIR/sboost/profiles.sh"
 fi
 
+# be a good citizen: lowest scheduling priority we can ask for politely
+command -v renice >/dev/null 2>&1 && renice 10 $$ >/dev/null 2>&1
+
 mkdir -p "$SBOOST_DATA" 2>/dev/null
 echo $$ > "$SBOOST_PID" 2>/dev/null
 sb_log "watcher: started (pid $$, $SBOOST_VERSION)"
 
-# clean shutdown on TERM/INT so restart never leaves two watchers
 trap 'sb_log "watcher: stopped"; rm -f "$SBOOST_PID" 2>/dev/null; exit 0' TERM INT
 
 _applied=""
 _cfg_mtime=""
 _last_fg=""
 _guard="none"
+_loops=0
+_boot_ok_marked=0
 
 while true; do
-    # ---- reload config only when it changed (cheap stat, no busy read)
+    _loops=$(( _loops + 1 ))
+    # ~60s of stable running (20 x 3s) proves this boot is healthy;
+    # service.sh uses the absence of this flag to trip safe mode.
+    if [ "$_boot_ok_marked" = "0" ] && [ "$_loops" -ge 20 ]; then
+        sb_mark_boot_ok
+        _boot_ok_marked=1
+        sb_log "watcher: boot marked stable (boot_ok)"
+    fi
+
     _mt=$(stat -c %Y "$SBOOST_CONFIG" 2>/dev/null || echo 0)
     if [ "$_mt" != "$_cfg_mtime" ]; then
         _cfg_mtime="$_mt"
         sb_load_config
-        sb_log "watcher: config loaded master_mode=$CFG_MASTER_MODE base_mode=$CFG_BASE_MODE"
-        _applied=""   # force re-apply after config change
+        sb_log "watcher: config loaded master_mode=$CFG_MASTER_MODE base_mode=$CFG_BASE_MODE zram_resize=$CFG_ZRAM_RESIZE bg_cleanup=$CFG_BG_CLEANUP"
+        _applied=""
     fi
 
     _desired=""
     _guard="none"
     _fg=""
 
-    case "$CFG_MASTER_MODE" in
-        always_performance)
-            _desired="performance"
-            if [ "$CFG_PAUSE_SCREEN_OFF" = "1" ]; then
-                if [ "$(sb_screen_on)" = "0" ]; then
-                    _desired="balanced"; _guard="screen_off"
+    if sb_safe_mode_active; then
+        _desired="balanced"
+        _guard="safe_mode"
+    else
+        case "$CFG_MASTER_MODE" in
+            always_performance)
+                _desired="performance"
+                if [ "$CFG_PAUSE_SCREEN_OFF" = "1" ]; then
+                    sb_screen_on >/dev/null
+                    if [ "$SB_SCREEN_RESULT" = "0" ]; then
+                        _desired="balanced"; _guard="screen_off"
+                    fi
                 fi
-            fi
-            if [ "$_desired" = "performance" ] && [ "$CFG_PAUSE_LOW_BATTERY" = "1" ]; then
-                _lvl=$(sb_battery_level)
-                if [ "$_lvl" -lt 20 ] && [ "$(sb_battery_charging)" = "0" ]; then
-                    _desired="balanced"; _guard="low_battery"
+                if [ "$_desired" = "performance" ] && [ "$CFG_PAUSE_LOW_BATTERY" = "1" ]; then
+                    _lvl=$(sb_battery_level)
+                    if [ "$_lvl" -lt 20 ] && [ "$(sb_battery_charging)" = "0" ]; then
+                        _desired="balanced"; _guard="low_battery"
+                    fi
                 fi
-            fi
-            ;;
-        balanced) _desired="balanced" ;;
-        battery)  _desired="battery" ;;
-        *) # smart
-            _fg=$(sb_foreground_pkg)
-            if [ "$_fg" != "$_last_fg" ]; then
-                _last_fg="$_fg"
-                [ -n "$_fg" ] && sb_log "watcher: foreground=$_fg"
-            fi
-            _prof=""
-            [ -n "$_fg" ] && _prof=$(sb_app_profile "$_fg")
-            case "$_prof" in
-                performance|balanced) _desired="$_prof" ;;
-                *) _desired="$CFG_BASE_MODE" ;;
-            esac
-            ;;
-    esac
+                ;;
+            balanced) _desired="balanced" ;;
+            battery)  _desired="battery" ;;
+            *) # smart
+                sb_foreground_pkg >/dev/null
+                _fg="$SB_FG_RESULT"
+                if [ "$_fg" != "$_last_fg" ]; then
+                    _last_fg="$_fg"
+                    [ -n "$_fg" ] && sb_log "watcher: foreground=$_fg"
+                fi
+                _prof=""
+                [ -n "$_fg" ] && _prof=$(sb_app_profile "$_fg")
+                case "$_prof" in
+                    performance|balanced) _desired="$_prof" ;;
+                    *) _desired="$CFG_BASE_MODE" ;;
+                esac
+                ;;
+        esac
 
-    # ---- thermal guard overrides any Performance desire
-    if [ "$_desired" = "performance" ]; then
-        if [ "$(sb_thermal_guard)" = "1" ]; then
-            _desired="balanced"
-            _guard="thermal"
+        if [ "$_desired" = "performance" ]; then
+            sb_thermal_guard >/dev/null
+            if [ "$SB_THERMAL_RESULT" = "1" ]; then
+                _desired="balanced"
+                _guard="thermal"
+            fi
         fi
     fi
 
-    # ---- apply only on change
     if [ "$_desired" != "$_applied" ]; then
         sb_log "watcher: mode=$CFG_MASTER_MODE fg=${_fg:-none} guard=$_guard -> $_desired"
         sb_apply_profile "$_desired"
@@ -96,5 +113,5 @@ while true; do
         sb_write_state "$_desired" "$CFG_MASTER_MODE" "$_guard" "$_fg"
     fi
 
-    sleep 2
+    sleep 3
 done

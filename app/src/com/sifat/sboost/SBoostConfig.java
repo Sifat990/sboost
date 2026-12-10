@@ -13,6 +13,8 @@ import java.util.regex.Pattern;
  *   base_mode=balanced|battery|performance
  *   pause_screen_off=0|1
  *   pause_low_battery=0|1
+ *   zram_resize=0|1   (OPT-IN, default off since v0.1.2)
+ *   bg_cleanup=0|1    (OPT-IN, default off since v0.1.2)
  *   app.<package.name>=performance|balanced
  */
 public final class SBoostConfig {
@@ -21,6 +23,7 @@ public final class SBoostConfig {
     public static final String STATE_PATH = "/data/adb/sboost/state.conf";
     public static final String LOG_PATH = "/data/adb/sboost/sboost.log";
     public static final String MODULE_DIR = "/data/adb/modules/sboost";
+    public static final String SAFE_MODE_PATH = "/data/adb/sboost/safe_mode";
 
     private static final Pattern PKG_PATTERN =
             Pattern.compile("^[a-zA-Z][a-zA-Z0-9_]*(\\.[a-zA-Z][a-zA-Z0-9_]*)+$");
@@ -29,6 +32,8 @@ public final class SBoostConfig {
     public String baseMode = "balanced";
     public boolean pauseScreenOff = true;
     public boolean pauseLowBattery = true;
+    public boolean zramResize = false;
+    public boolean bgCleanup = false;
     /** package -> profile (performance|balanced), insertion ordered */
     public final LinkedHashMap<String, String> apps = new LinkedHashMap<>();
 
@@ -65,6 +70,12 @@ public final class SBoostConfig {
                 case "pause_low_battery":
                     c.pauseLowBattery = !"0".equals(v);
                     break;
+                case "zram_resize":
+                    c.zramResize = "1".equals(v);
+                    break;
+                case "bg_cleanup":
+                    c.bgCleanup = "1".equals(v);
+                    break;
                 default:
                     if (k.startsWith("app.")) {
                         String pkg = k.substring(4);
@@ -85,6 +96,8 @@ public final class SBoostConfig {
         sb.append("base_mode=").append(baseMode).append('\n');
         sb.append("pause_screen_off=").append(pauseScreenOff ? '1' : '0').append('\n');
         sb.append("pause_low_battery=").append(pauseLowBattery ? '1' : '0').append('\n');
+        sb.append("zram_resize=").append(zramResize ? '1' : '0').append('\n');
+        sb.append("bg_cleanup=").append(bgCleanup ? '1' : '0').append('\n');
         for (Map.Entry<String, String> e : apps.entrySet()) {
             if (isValidPackage(e.getKey())) {
                 sb.append("app.").append(e.getKey()).append('=')

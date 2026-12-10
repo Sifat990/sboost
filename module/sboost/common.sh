@@ -5,12 +5,15 @@
 #  - thermal protection is NEVER touched or disabled
 #  - performance governor is NEVER locked; schedutil stays in charge
 
-SBOOST_VERSION="v0.1.1"
+SBOOST_VERSION="v0.1.2"
 SBOOST_DATA="${SBOOST_DATA_OVERRIDE:-/data/adb/sboost}"
 SBOOST_CONFIG="$SBOOST_DATA/config.conf"
 SBOOST_STATE="$SBOOST_DATA/state.conf"
 SBOOST_LOG="$SBOOST_DATA/sboost.log"
 SBOOST_PID="$SBOOST_DATA/watcher.pid"
+SBOOST_SAFE_MODE="$SBOOST_DATA/safe_mode"
+SBOOST_BOOT_PENDING="$SBOOST_DATA/boot_pending"
+SBOOST_BOOT_OK="$SBOOST_DATA/boot_ok"
 
 # ---------------------------------------------------------------- logging
 sb_log() {
@@ -31,17 +34,23 @@ sb_log() {
 #   base_mode=balanced|battery|performance   (used in smart mode)
 #   pause_screen_off=0|1
 #   pause_low_battery=0|1
+#   zram_resize=0|1        (OPT-IN, default 0 - see boot_tune.sh)
+#   bg_cleanup=0|1         (OPT-IN, default 0 - am kill-all on boost)
 #   app.<package.name>=performance|balanced
 CFG_MASTER_MODE="smart"
 CFG_BASE_MODE="balanced"
 CFG_PAUSE_SCREEN_OFF="1"
 CFG_PAUSE_LOW_BATTERY="1"
+CFG_ZRAM_RESIZE="0"
+CFG_BG_CLEANUP="0"
 
 sb_load_config() {
     CFG_MASTER_MODE="smart"
     CFG_BASE_MODE="balanced"
     CFG_PAUSE_SCREEN_OFF="1"
     CFG_PAUSE_LOW_BATTERY="1"
+    CFG_ZRAM_RESIZE="0"
+    CFG_BG_CLEANUP="0"
     [ -f "$SBOOST_CONFIG" ] || return 0
     while IFS='=' read -r _k _v; do
         case "$_k" in
@@ -55,6 +64,10 @@ sb_load_config() {
                 case "$_v" in 0|1) CFG_PAUSE_SCREEN_OFF="$_v" ;; esac ;;
             pause_low_battery)
                 case "$_v" in 0|1) CFG_PAUSE_LOW_BATTERY="$_v" ;; esac ;;
+            zram_resize)
+                case "$_v" in 0|1) CFG_ZRAM_RESIZE="$_v" ;; esac ;;
+            bg_cleanup)
+                case "$_v" in 0|1) CFG_BG_CLEANUP="$_v" ;; esac ;;
         esac
     done < "$SBOOST_CONFIG"
 }
@@ -77,6 +90,8 @@ master_mode=smart
 base_mode=balanced
 pause_screen_off=1
 pause_low_battery=1
+zram_resize=0
+bg_cleanup=0
 app.ai.antigem=performance
 EOF
         chmod 644 "$SBOOST_CONFIG" 2>/dev/null
@@ -93,6 +108,7 @@ sb_write_state() {
         echo "master_mode=$2"
         echo "guard=$3"
         echo "foreground=$4"
+        if [ -f "$SBOOST_SAFE_MODE" ]; then echo "safe_mode=1"; else echo "safe_mode=0"; fi
         echo "updated=$(date +%s 2>/dev/null || echo 0)"
     } > "$SBOOST_STATE.tmp" 2>/dev/null && mv -f "$SBOOST_STATE.tmp" "$SBOOST_STATE" 2>/dev/null
 }
@@ -102,6 +118,8 @@ sb_write_state() {
 sb_write_node() {
     _node="$1"; _val="$2"
     [ -f "$_node" ] && [ -w "$_node" ] || return 1
+    _cur=$(cat "$_node" 2>/dev/null)
+    [ "$_cur" = "$_val" ] && return 0
     echo "$_val" > "$_node" 2>/dev/null || return 1
     _now=$(cat "$_node" 2>/dev/null)
     [ "$_now" = "$_val" ]
@@ -148,7 +166,17 @@ sb_temps() {
 # thermal guard state file keeps hysteresis across watcher restarts
 # echoes 1 if guard should be ACTIVE (too hot), 0 otherwise
 # trip: battery >=45C or SoC >=85C ; release: 5C below both trip points
+SB_THERMAL_RESULT="0"
+_SB_THERMAL_LAST=0
 sb_thermal_guard() {
+    # scanning every thermal_zone is not free; at most once per 15s
+    _now=$(date +%s 2>/dev/null || echo 0)
+    case "$_now" in ''|*[!0-9]*) _now=0 ;; esac
+    if [ "$_SB_THERMAL_LAST" -gt 0 ] && [ $(( _now - _SB_THERMAL_LAST )) -lt 15 ]; then
+        echo "$SB_THERMAL_RESULT"
+        return 0
+    fi
+    _SB_THERMAL_LAST="$_now"
     set -- $(sb_temps)
     _batt="$1"; _soc="$2"
     _hot=0
@@ -163,16 +191,17 @@ sb_thermal_guard() {
             touch "$_flag" 2>/dev/null
             sb_log "THERMAL GUARD ON (battery=${_batt:-?}C soc=${_soc:-?}C) - stepping down to Balanced"
         fi
-        echo 1; return 0
+        SB_THERMAL_RESULT="1"; echo 1; return 0
     fi
     if [ -f "$_flag" ]; then
         if [ "$_cool" = "1" ]; then
             rm -f "$_flag" 2>/dev/null
             sb_log "THERMAL GUARD OFF (battery=${_batt:-?}C soc=${_soc:-?}C) - performance restored"
-            echo 0; return 0
+            SB_THERMAL_RESULT="0"; echo 0; return 0
         fi
-        echo 1; return 0
+        SB_THERMAL_RESULT="1"; echo 1; return 0
     fi
+    SB_THERMAL_RESULT="0"
     echo 0
 }
 
@@ -188,31 +217,122 @@ sb_battery_charging() {
 }
 
 # 1 = screen on, 0 = screen off, empty = unknown
+# Result in SB_SCREEN_RESULT (also echoed). dumpsys is expensive and can
+# jank system_server, so it runs at most once per 10s; the cached value
+# is returned in between. Call WITHOUT $(...) or the cache is lost in
+# the subshell.
+SB_SCREEN_RESULT=""
+_SB_SCREEN_LAST=0
 sb_screen_on() {
+    _now=$(date +%s 2>/dev/null || echo 0)
+    case "$_now" in ''|*[!0-9]*) _now=0 ;; esac
+    if [ $(( _now - _SB_SCREEN_LAST )) -lt 10 ] && [ "$_SB_SCREEN_LAST" -gt 0 ]; then
+        echo "$SB_SCREEN_RESULT"
+        return 0
+    fi
+    _SB_SCREEN_LAST="$_now"
     _w=$(dumpsys power 2>/dev/null | grep -m1 'mWakefulness=' | cut -d= -f2)
     case "$_w" in
-        Awake) echo 1 ;;
-        Asleep|Dozing|Dreaming) echo 0 ;;
-        *) echo "" ;;
+        Awake) SB_SCREEN_RESULT="1" ;;
+        Asleep|Dozing|Dreaming) SB_SCREEN_RESULT="0" ;;
+        *) SB_SCREEN_RESULT="" ;;
     esac
+    echo "$SB_SCREEN_RESULT"
 }
 
-# foreground package name, cheapest reliable method first
+# foreground package name, cheapest reliable method first.
+# Result in SB_FG_RESULT (also echoed). The dumpsys fallback is backed
+# off to at most once per 10s with the last result cached - calling
+# `dumpsys window windows` every poll was a prime jank suspect.
+# Call WITHOUT $(...) or the cache is lost in the subshell.
+SB_FG_RESULT=""
+_SB_FG_CACHE=""
+_SB_FG_LAST_DUMPSYS=0
+# overridable for local tests
+SB_TOPAPP_PROCS="${SB_TOPAPP_PROCS_OVERRIDE:-/dev/cpuctl/top-app/cgroup.procs /sys/fs/cgroup/top-app/cgroup.procs /dev/stune/top-app/cgroup.procs}"
 sb_foreground_pkg() {
+    SB_FG_RESULT=""
     # 1) top-app cgroup -> pid -> cmdline (very cheap)
-    for _cg in /dev/cpuctl/top-app/cgroup.procs \
-               /sys/fs/cgroup/top-app/cgroup.procs \
-               /dev/stune/top-app/cgroup.procs; do
+    for _cg in $SB_TOPAPP_PROCS; do
         [ -f "$_cg" ] || continue
         _pid=$(head -n1 "$_cg" 2>/dev/null)
         case "$_pid" in ''|*[!0-9]*) continue ;; esac
         _cmd=$(tr '\0' ' ' < "/proc/$_pid/cmdline" 2>/dev/null | cut -d' ' -f1 | cut -d: -f1)
         case "$_cmd" in
-            *.*) echo "$_cmd"; return 0 ;;
+            *.*) SB_FG_RESULT="$_cmd"; _SB_FG_CACHE="$_cmd"; echo "$SB_FG_RESULT"; return 0 ;;
         esac
     done
-    # 2) fallback: window manager focus (heavier, still fine every 2s)
+    # 2) fallback: window manager focus (heavy - max once per 10s)
+    _now=$(date +%s 2>/dev/null || echo 0)
+    case "$_now" in ''|*[!0-9]*) _now=0 ;; esac
+    if [ "$_SB_FG_LAST_DUMPSYS" -gt 0 ] && [ $(( _now - _SB_FG_LAST_DUMPSYS )) -lt 10 ]; then
+        SB_FG_RESULT="$_SB_FG_CACHE"
+        echo "$SB_FG_RESULT"
+        return 0
+    fi
+    _SB_FG_LAST_DUMPSYS="$_now"
     _f=$(dumpsys window windows 2>/dev/null | grep -m1 'mCurrentFocus' )
     _pkg=$(echo "$_f" | sed -n 's/.* \([a-zA-Z0-9_.]*\)\/.*/\1/p')
-    [ -n "$_pkg" ] && echo "$_pkg"
+    _SB_FG_CACHE="$_pkg"
+    SB_FG_RESULT="$_pkg"
+    echo "$SB_FG_RESULT"
+}
+
+# ------------------------------------------------------------- safe mode
+# Safe mode = forced Balanced + no heavy boot tunings. It turns ON when
+# the previous boot never proved stable (boot_pending left behind with
+# no boot_ok - e.g. the phone froze and was force-rebooted), or when the
+# watcher crash-loops. It stays on until cleared in the app (or by
+# deleting $SBOOST_SAFE_MODE) so a bad tuning can never loop forever.
+sb_safe_mode_active() {
+    [ -f "$SBOOST_SAFE_MODE" ]
+}
+
+# Called once per boot by service.sh after boot_completed.
+# Returns 0 if safe mode is active for this boot.
+sb_boot_safemode_check() {
+    mkdir -p "$SBOOST_DATA" 2>/dev/null
+    if [ -f "$SBOOST_BOOT_PENDING" ] && [ ! -f "$SBOOST_BOOT_OK" ]; then
+        if [ ! -f "$SBOOST_SAFE_MODE" ]; then
+            echo "previous boot never stabilised $(date '+%Y-%m-%d %H:%M:%S' 2>/dev/null)" > "$SBOOST_SAFE_MODE" 2>/dev/null
+            sb_log "SAFE MODE ON: previous boot never reached stable state - forcing Balanced, heavy tunings off. Clear it in the SBoost AI app."
+        fi
+    fi
+    rm -f "$SBOOST_BOOT_OK" 2>/dev/null
+    touch "$SBOOST_BOOT_PENDING" 2>/dev/null
+    sb_safe_mode_active
+}
+
+# Called by the watcher once it has run stably for a while.
+sb_mark_boot_ok() {
+    touch "$SBOOST_BOOT_OK" 2>/dev/null
+    rm -f "$SBOOST_BOOT_PENDING" 2>/dev/null
+}
+
+# Record a watcher start; 5+ starts inside 10 minutes = crash loop ->
+# safe mode. Called by watcher_ctl.sh on every start.
+sb_record_watcher_start() {
+    mkdir -p "$SBOOST_DATA" 2>/dev/null
+    _f="$SBOOST_DATA/.watcher_starts"
+    _now=$(date +%s 2>/dev/null || echo 0)
+    case "$_now" in ''|*[!0-9]*) return 0 ;; esac
+    _cut=$(( _now - 600 ))
+    _kept=""
+    _count=0
+    if [ -f "$_f" ]; then
+        while read -r _t; do
+            case "$_t" in ''|*[!0-9]*) continue ;; esac
+            if [ "$_t" -ge "$_cut" ]; then
+                _kept="$_kept $_t"
+                _count=$(( _count + 1 ))
+            fi
+        done < "$_f"
+    fi
+    _count=$(( _count + 1 ))
+    # shellcheck disable=SC2086
+    printf '%s\n' $_kept "$_now" > "$_f" 2>/dev/null
+    if [ "$_count" -ge 5 ] && [ ! -f "$SBOOST_SAFE_MODE" ]; then
+        echo "watcher crash loop $(date '+%Y-%m-%d %H:%M:%S' 2>/dev/null)" > "$SBOOST_SAFE_MODE" 2>/dev/null
+        sb_log "SAFE MODE ON: watcher started $_count times in 10 minutes (crash loop) - forcing Balanced. Clear it in the SBoost AI app."
+    fi
 }

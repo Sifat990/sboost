@@ -28,6 +28,7 @@ case "$1" in
             exit 0
         fi
         mkdir -p "$SBOOST_DATA" 2>/dev/null
+        sb_record_watcher_start
         nohup sh "$WATCHER" >/dev/null 2>&1 &
         sleep 1
         if _pid=$(sb_watcher_pid); then

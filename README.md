@@ -18,7 +18,7 @@ Plus fixed **Balanced** and **Battery Saver** modes.
 ## Install
 
 1. KernelSU (or Magisk) app → **Modules** → **Install from storage** →
-   pick `SBoostAI_Module_v0.1.1.zip`.
+   pick `SBoostAI_Module_v0.1.2.zip`.
 2. **Reboot.** The **SBoost AI companion app installs automatically**
    (it is bundled inside the module zip) — no separate APK install.
    Open it and grant **root** when asked.
@@ -43,11 +43,11 @@ updates, plus a silent daily check).
 - App → **Apps** tab → tick the apps you want boosted (AntiGem is
   pre-selected) and pick PERF or BAL for each.
 - Dashboard → master mode **Smart**. The watcher daemon checks the
-  foreground app every ~2 seconds; entering a selected app applies its
+  foreground app every ~3 seconds; entering a selected app applies its
   profile, leaving returns to the base mode.
-- Entering Performance also runs a throttled background cleanup
-  (`am kill-all`, at most once a minute) to free RAM for the boosted app.
-  It never kills the foreground app or system-critical processes.
+- Optional background cleanup on entering Performance (`am kill-all`,
+  at most once per 5 minutes) is **opt-in, default OFF** since v0.1.2
+  (Dashboard → Advanced). It never kills the foreground app.
 - KernelSU action button on the module cycles the master mode:
   Smart → Always Performance → Balanced → Battery.
 
@@ -71,25 +71,32 @@ never locked (it cooks the phone and fights the kernel's thermal control).
 | Min freq floor | ~40% of max | stock min | stock min |
 | Max freq cap | none | none | ~70% of max |
 | top-app uclamp | min 50% + latency-sensitive | off | off |
-| Extra | background cleanup | — | doze enabled |
+| Extra | optional cleanup (opt-in) | — | doze enabled |
 
 Frequencies are read from the device at runtime (per cpufreq policy) and
 every sysfs write is guarded — a missing node is skipped, never fatal.
 
-## Boot tunings (once per boot, all best-effort)
+## Boot tunings (safe defaults since v0.1.2)
 
-- **ZRAM**: resized toward 4GB (or total RAM if smaller) with **lz4** if
-  the kernel lists it. Only attempted right after boot while zram is
-  nearly empty; if any step fails, stock zram is left untouched and the
-  reason is logged. This is the single biggest help on 4GB RAM: fewer
-  app kills when a heavy app (e.g. an on-phone IDE rendering video)
-  fills memory.
-- **VM**: `vm.swappiness=100`, `vm.page-cluster=0`,
-  `vm.vfs_cache_pressure=100` (zram-friendly, conservative).
-- **LMKD**: conservative `ro.lmk.*` props (set early in post-fs-data) so
-  the low-memory killer is a bit more patient before killing apps.
-  Whether they take effect depends on the vendor lmkd reading them.
-- **I/O scheduler**: `mq-deadline` (or `none`) when available.
+Nothing runs until **~60 seconds after boot completes**, so SBoost
+never competes with the boot storm. v0.1.1 froze the test phone right
+after boot, so every aggressive tuning became opt-in or was removed:
+
+- **ZRAM resize: OFF by default.** Stock zram is left untouched.
+  Opt-in only (`zram_resize=1` or Dashboard → Advanced toggle):
+  resize toward 75% of RAM (max 3GB) with lz4 if offered, only when
+  swap in use is ≤64MB, `swapoff` under a 20s timeout, and every
+  failure path restores a working swap. Leave it off unless you know
+  you need it — it is the prime suspect in the v0.1.1 freeze.
+- **VM**: `vm.swappiness=60` (stock-like; 80 in Always Performance),
+  `vm.page-cluster=0`.
+- **LMKD / I/O scheduler**: untouched — stock vendor tuning wins.
+- **Safe-mode watchdog**: if a boot never stabilises (e.g. freeze +
+  force-reboot) or the watcher crash-loops, the next boot forces
+  Balanced and skips boot tunings until you clear safe mode in the
+  app (Dashboard → Advanced → Clear safe mode). Note: rebooting
+  again within ~2 minutes of boot can also trip it — clear it in
+  the app if the phone is actually fine.
 
 ## Config file
 
@@ -100,26 +107,32 @@ master_mode=smart|always_performance|balanced|battery
 base_mode=balanced|battery|performance
 pause_screen_off=0|1
 pause_low_battery=0|1
+zram_resize=0|1        # opt-in, default 0
+bg_cleanup=0|1         # opt-in, default 0
 app.<package.name>=performance|balanced
 ```
 
 State and logs: `/data/adb/sboost/state.conf`,
 `/data/adb/sboost/sboost.log` (rotated, ~256KB).
 
-## Revert / uninstall
+## Revert / uninstall / recovery
 
-Disable the module in KernelSU and reboot — all tunings are runtime-only
-(sysfs/proc), so the phone returns fully to stock. Removing the module
+**If the phone freezes or lags badly after boot:** disable the module
+in KernelSU (Modules tab → SBoost AI → disable) and reboot — all
+tunings are runtime-only (sysfs/proc), so the phone returns fully to
+stock. That is exactly how the v0.1.1 freeze was recovered. Safe mode
+(see Boot tunings) should also catch a bad boot automatically. Removing the module
 also deletes `/data/adb/sboost`. The companion app can be uninstalled
 normally.
 
 ## Honest limits
 
-- **Compile-verified, not yet device-tested** at v0.1 release time. First
-  install should be watched: check the log (app → Settings → View log)
-  after the first reboot, especially the `zram:` lines.
-- ZRAM resize depends on the kernel (algorithm list, swapoff behaviour).
-  If it can't resize safely, it won't — stock stays.
+- **v0.1.2 is a hotfix for the v0.1.1 post-boot freeze and is not yet
+  proven on-device.** Install, reboot, and watch the first minutes;
+  check the log (app → Settings → View log). If it freezes again,
+  disable the module + reboot and report the log.
+- ZRAM resize (opt-in) depends on the kernel (algorithm list, swapoff
+  behaviour). If it can't resize safely, it won't — stock stays.
 - Always Performance uses more battery and the phone will still throttle
   itself under sustained heat during long renders. It maximises
   responsiveness; it cannot remove the chip/RAM limits of a 4GB
@@ -155,8 +168,8 @@ never be committed. App updates must be signed with the same key.
 module/            KernelSU/Magisk module source (zip root = this folder)
   module.prop      id/name/version + updateJson
   customize.sh     installer banner + default config
-  post-fs-data.sh  early LMKD props
-  service.sh       boot: tunings + watcher start
+  post-fs-data.sh  no-op since v0.1.2 (stock LMKD)
+  service.sh       boot: safe-mode check, 60s delay, tunings + watcher
   action.sh        KernelSU action button (cycle master mode)
   uninstall.sh     cleanup
   sboost/          common.sh, profiles.sh, boot_tune.sh,
