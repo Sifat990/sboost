@@ -61,7 +61,7 @@ public class OverlayService extends Service {
                 getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm != null && Build.VERSION.SDK_INT >= 26) {
             NotificationChannel ch = new NotificationChannel(channelId,
-                    "SBoost AI overlay", NotificationManager.IMPORTANCE_LOW);
+                    Strings.get(this, "overlay_channel"), NotificationManager.IMPORTANCE_LOW);
             nm.createNotificationChannel(ch);
         }
         Intent open = new Intent(this, MainActivity.class);
@@ -70,8 +70,8 @@ public class OverlayService extends Service {
         Notification.Builder b = Build.VERSION.SDK_INT >= 26
                 ? new Notification.Builder(this, channelId)
                 : new Notification.Builder(this);
-        Notification n = b.setContentTitle("SBoost AI overlay active")
-                .setContentText("RAM / temperature / mode floating monitor")
+        Notification n = b.setContentTitle(Strings.get(this, "overlay_notif_title"))
+                .setContentText(Strings.get(this, "overlay_notif_text"))
                 .setSmallIcon(android.R.drawable.ic_dialog_info)
                 .setContentIntent(pi)
                 .setOngoing(true)
@@ -91,6 +91,8 @@ public class OverlayService extends Service {
     private void showPill() {
         wm = (WindowManager) getSystemService(Context.WINDOW_SERVICE);
         pill = new TextView(this);
+        pill.setLayoutDirection(Strings.isRtl(Strings.lang(this))
+                ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
         pill.setTextColor(Color.rgb(242, 244, 248));
         pill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         pill.setPadding(dp(12), dp(7), dp(12), dp(7));
@@ -154,7 +156,7 @@ public class OverlayService extends Service {
             long totalMb = mi.totalMem / (1024 * 1024);
             StringBuilder sb = new StringBuilder();
             sb.append("⚡ ").append(modeText)
-              .append("  ·  RAM ").append(usedMb).append('/').append(totalMb).append(" MB")
+              .append("  ·  ").append(Strings.get(OverlayService.this, "ram_label")).append(" ").append(usedMb).append('/').append(totalMb).append(" MB")
               .append("  ·  ").append(tempText);
             if (fpsText != null) sb.append("  ·  ").append(fpsText);
             pill.setText(sb.toString());
@@ -189,7 +191,7 @@ public class OverlayService extends Service {
         if (parts.length >= 1) {
             for (String line : parts[0].split("\n")) {
                 if (line.startsWith("current_profile=")) {
-                    modeText = prettyProfile(line.substring(16).trim());
+                    modeText = prettyProfile(this, line.substring(16).trim());
                 }
             }
         }
@@ -245,11 +247,11 @@ public class OverlayService extends Service {
         return null; // unavailable on this build - hidden, see README
     }
 
-    static String prettyProfile(String p) {
+    static String prettyProfile(Context ctx, String p) {
         switch (p) {
-            case "performance": return "Performance";
-            case "battery": return "Battery";
-            default: return "Balanced";
+            case "performance": return Strings.get(ctx, "profile_performance");
+            case "battery": return Strings.get(ctx, "profile_battery");
+            default: return Strings.get(ctx, "profile_balanced");
         }
     }
 

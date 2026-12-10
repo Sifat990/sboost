@@ -1,5 +1,19 @@
 # SBoost AI Changelog
 
+## v0.1.3 (2026-12-10) — language selector, 12 languages
+- **Settings → Language**: the whole companion-app UI now switches
+  between 12 languages — English (default), বাংলা, हिन्दी, اردو,
+  العربية, Español, Português, Русский, Bahasa Indonesia, Türkçe,
+  Français, Deutsch. Applies immediately, persists across restarts;
+  first run is English regardless of device locale. Arabic/Urdu use
+  RTL layout direction. Log output stays English.
+- All UI strings extracted to `app/i18n/*.json` (96 keys);
+  `app/gen_strings.py` generates the string table at build time and
+  fails the build if any language is missing a key or placeholder.
+- Module behavior unchanged: all v0.1.2 safe defaults (ZRAM resize and
+  background cleanup opt-in/default off, 60s boot delay, safe-mode
+  watchdog) are exactly as before. App 0.1.3 (versionCode 4).
+
 ## v0.1.2 (2026-12-10) — freeze hotfix, safe defaults
 v0.1.1 froze/lagged the test phone (Redmi A4 5G, 4GB) severely right
 after boot; disabling the module recovered it. This release removes

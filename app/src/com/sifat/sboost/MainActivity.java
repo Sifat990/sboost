@@ -44,6 +44,7 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -129,6 +130,9 @@ public class MainActivity extends Activity {
                 getResources().getDisplayMetrics());
     }
 
+    private String s(String key) { return Strings.get(this, key); }
+    private String s(String key, Object... args) { return Strings.get(this, key, args); }
+
     private GradientDrawable cardBg() {
         GradientDrawable g = new GradientDrawable();
         g.setColor(CARD);
@@ -161,6 +165,8 @@ public class MainActivity extends Activity {
 
     private void buildShell() {
         LinearLayout root = new LinearLayout(this);
+        root.setLayoutDirection(Strings.isRtl(Strings.lang(this))
+                ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(BG);
 
@@ -175,12 +181,12 @@ public class MainActivity extends Activity {
         titles.setOrientation(LinearLayout.VERTICAL);
         titles.setPadding(dp(10), 0, 0, 0);
         titles.addView(text("SBoost AI", 22, TEXT, true));
-        titles.addView(text("Smart performance · v" + Updater.CURRENT_VERSION_NAME,
+        titles.addView(text(s("subtitle", Updater.CURRENT_VERSION_NAME),
                 12, MUTED, false));
         header.addView(titles);
         root.addView(header);
 
-        headerStatus = text("Checking device…", 12, MUTED, false);
+        headerStatus = text(s("checking_device"), 12, MUTED, false);
         headerStatus.setPadding(dp(18), 0, dp(18), dp(10));
         root.addView(headerStatus);
 
@@ -193,7 +199,7 @@ public class MainActivity extends Activity {
         LinearLayout tabs = new LinearLayout(this);
         tabs.setOrientation(LinearLayout.HORIZONTAL);
         tabs.setPadding(dp(14), dp(4), dp(14), dp(10));
-        String[] names = {"Dashboard", "Apps", "Settings"};
+        String[] names = {s("tab_dashboard"), s("tab_apps"), s("tab_settings")};
         for (int i = 0; i < 3; i++) {
             final int idx = i;
             TextView tab = text(names[i], 14, MUTED, true);
@@ -246,7 +252,7 @@ public class MainActivity extends Activity {
         paintTabs();
         content.removeAllViews();
         if (!configLoaded) {
-            content.addView(text("Loading…", 14, MUTED, false));
+            content.addView(text(s("loading"), 14, MUTED, false));
             return;
         }
         if (idx == 0) buildDashboard();
@@ -361,14 +367,14 @@ public class MainActivity extends Activity {
 
     private void updateHeaderStatus() {
         StringBuilder sb = new StringBuilder();
-        sb.append(rootOk ? "● Root OK" : "○ No root");
+        sb.append(rootOk ? s("root_ok") : s("no_root"));
         sb.append("   ");
-        if (!modulePresent) sb.append("○ Module not installed");
-        else if (moduleDisabled) sb.append("◐ Module disabled");
-        else sb.append("● Module active").append(
+        if (!modulePresent) sb.append(s("module_not_installed_status"));
+        else if (moduleDisabled) sb.append(s("module_disabled_status"));
+        else sb.append(s("module_active_status")).append(
                 moduleVersion.isEmpty() ? "" : " " + moduleVersion);
         sb.append("   ");
-        sb.append(watcherRunning ? "● Watcher running" : "○ Watcher stopped");
+        sb.append(watcherRunning ? s("watcher_running_status") : s("watcher_stopped_status"));
         headerStatus.setText(sb.toString());
         headerStatus.setTextColor(rootOk && modulePresent && !moduleDisabled
                 ? GREEN : ACCENT);
@@ -384,18 +390,18 @@ public class MainActivity extends Activity {
 
         if (!rootOk || !modulePresent) {
             LinearLayout warn = card();
-            warn.addView(text(!rootOk ? "Root access needed" : "Module not installed",
+            warn.addView(text(!rootOk ? s("root_needed_title") : s("module_missing_title"),
                     16, ACCENT, true));
             warn.addView(text(!rootOk
-                    ? "SBoost AI needs root (KernelSU). Grant root permission to this app, then reopen."
-                    : "Flash SBoostAI_Module zip in KernelSU → Modules → Install from storage, then reboot. The app alone cannot boost anything.",
+                    ? s("root_needed_body")
+                    : s("module_missing_body"),
                     13, MUTED, false));
             content.addView(warn);
         }
 
         // live status card
         LinearLayout status = card();
-        status.addView(text("NOW RUNNING", 11, GOLD, true));
+        status.addView(text(s("now_running"), 11, GOLD, true));
         dynProfile = text("", 24, TEXT, true);
         status.addView(dynProfile);
         dynGuard = text("", 12, ACCENT, false);
@@ -413,58 +419,44 @@ public class MainActivity extends Activity {
         content.addView(status);
 
         // master mode selector
-        content.addView(sectionTitle("Master mode"));
-        addModeCard("smart", "Smart (per-app)",
-                "তুমি যেসব app select করবে, সেগুলোতে ঢুকলেই Performance — বাইরে battery-friendly। Recommended.");
-        addModeCard("always_performance", "Always Performance",
-                "সবসময় max responsiveness। Battery বেশি খাবে, গরম হলে নিজে থেকে একটু কমবে (thermal guard)।");
-        addModeCard("balanced", "Balanced",
-                "Fixed balanced profile — প্রতিদিনের ব্যবহারের জন্য।");
-        addModeCard("battery", "Battery Saver",
-                "Fixed battery profile — CPU সীমিত, doze active। Backup সবচেয়ে বেশি।");
+        content.addView(sectionTitle(s("master_mode")));
+        addModeCard("smart", s("mode_smart"), s("mode_smart_desc"));
+        addModeCard("always_performance", s("mode_always"), s("mode_always_desc"));
+        addModeCard("balanced", s("mode_balanced"), s("mode_balanced_desc"));
+        addModeCard("battery", s("mode_battery"), s("mode_battery_desc"));
 
         // guard toggles
-        content.addView(sectionTitle("Safety guards (Always Performance)"));
+        content.addView(sectionTitle(s("safety_guards")));
         LinearLayout guards = card();
-        guards.addView(guardRow("Pause when screen off",
-                "Screen বন্ধ থাকলে Balanced — অকারণে battery খাবে না।",
+        guards.addView(guardRow(s("pause_screen"), s("pause_screen_desc"),
                 config.pauseScreenOff, new CompoundButton.OnCheckedChangeListener() {
                     @Override public void onCheckedChanged(CompoundButton b, boolean v) {
                         if (suppressListeners) return;
                         config.pauseScreenOff = v;
-                        saveConfigAsync("Could not save config (root?)");
+                        saveConfigAsync(s("save_failed"));
                     }
                 }));
-        guards.addView(guardRow("Pause below 20% battery",
-                "Charge না থাকলে 20%-এর নিচে Balanced-এ নেমে যাবে।",
+        guards.addView(guardRow(s("pause_low"), s("pause_low_desc"),
                 config.pauseLowBattery, new CompoundButton.OnCheckedChangeListener() {
                     @Override public void onCheckedChanged(CompoundButton b, boolean v) {
                         if (suppressListeners) return;
                         config.pauseLowBattery = v;
-                        saveConfigAsync("Could not save config (root?)");
+                        saveConfigAsync(s("save_failed"));
                     }
                 }));
-        TextView honest = text(
-                "সত্যি কথা: Always Performance responsiveness বাড়ায়, কিন্তু battery বেশি খায় "
-                + "আর লম্বা render-এ ফোন গরম হলে chip নিজেই throttle করবে — "
-                + "4GB RAM আর entry-level chip-এর সীমা কোনো module-ই মুছতে পারে না।",
-                12, MUTED, false);
+        TextView honest = text(s("honest_note"), 12, MUTED, false);
         honest.setPadding(0, dp(8), 0, 0);
         guards.addView(honest);
         content.addView(guards);
 
         // advanced opt-ins (default OFF since v0.1.2 freeze hotfix)
-        content.addView(sectionTitle("Advanced (opt-in, default off)"));
+        content.addView(sectionTitle(s("advanced")));
         LinearLayout adv = card();
         if (safeMode) {
-            adv.addView(text("🛡 Safe mode is ON",
+            adv.addView(text(s("safe_mode_on"),
                     14, ACCENT, true));
-            adv.addView(text(
-                    "আগের boot stable হয়নি বা watcher crash-loop করেছে বলে "
-                    + "Balanced forced আছে। ফোন এখন ঠিকঠাক চললে clear করো — "
-                    + "পরের boot থেকে normal mode ফিরবে।",
-                    12, MUTED, false));
-            Button clearSafe = actionButton("Clear safe mode");
+            adv.addView(text(s("safe_mode_desc"), 12, MUTED, false));
+            Button clearSafe = actionButton(s("clear_safe_mode"));
             clearSafe.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View v) {
                     bg.execute(new Runnable() {
@@ -473,7 +465,7 @@ public class MainActivity extends Activity {
                             ui.post(new Runnable() {
                                 @Override public void run() {
                                     Toast.makeText(MainActivity.this,
-                                            "Safe mode cleared",
+                                            s("safe_mode_cleared"),
                                             Toast.LENGTH_SHORT).show();
                                     refreshStatus(true);
                                 }
@@ -484,24 +476,20 @@ public class MainActivity extends Activity {
             });
             adv.addView(clearSafe);
         }
-        adv.addView(guardRow("ZRAM resize (experimental)",
-                "Boot-এর পর ZRAM বড় করার চেষ্টা। v0.1.1-এ এটাই freeze-এর "
-                + "প্রধান সন্দেহ — দরকার না হলে OFF রাখো। পরের reboot থেকে কার্যকর।",
+        adv.addView(guardRow(s("zram_title"), s("zram_desc"),
                 config.zramResize, new CompoundButton.OnCheckedChangeListener() {
                     @Override public void onCheckedChanged(CompoundButton b, boolean v) {
                         if (suppressListeners) return;
                         config.zramResize = v;
-                        saveConfigAsync("Could not save config (root?)");
+                        saveConfigAsync(s("save_failed"));
                     }
                 }));
-        adv.addView(guardRow("Background cleanup on boost",
-                "Boosted app-এ ঢুকলে background app kill করে RAM খালি করা "
-                + "(সর্বোচ্চ ৫ মিনিটে একবার)। Relaunch storm হতে পারে — default OFF।",
+        adv.addView(guardRow(s("bg_title"), s("bg_desc"),
                 config.bgCleanup, new CompoundButton.OnCheckedChangeListener() {
                     @Override public void onCheckedChanged(CompoundButton b, boolean v) {
                         if (suppressListeners) return;
                         config.bgCleanup = v;
-                        saveConfigAsync("Could not save config (root?)");
+                        saveConfigAsync(s("save_failed"));
                     }
                 }));
         content.addView(adv);
@@ -511,7 +499,7 @@ public class MainActivity extends Activity {
     }
 
     private TextView sectionTitle(String s) {
-        TextView t = text(s.toUpperCase(), 12, GOLD, true);
+        TextView t = text(s.toUpperCase(Locale.ROOT), 12, GOLD, true);
         t.setPadding(dp(4), dp(10), 0, dp(8));
         return t;
     }
@@ -594,8 +582,8 @@ public class MainActivity extends Activity {
                 ui.post(new Runnable() {
                     @Override public void run() {
                         Toast.makeText(MainActivity.this,
-                                ok ? "Mode: " + prettyMode(mode)
-                                   : "Could not save (root permission?)",
+                                ok ? s("mode_toast", prettyMode(mode))
+                                   : s("save_failed_root"),
                                 Toast.LENGTH_SHORT).show();
                         refreshStatus(false);
                     }
@@ -606,37 +594,36 @@ public class MainActivity extends Activity {
 
     private String prettyMode(String mode) {
         switch (mode) {
-            case "always_performance": return "Always Performance";
-            case "balanced": return "Balanced";
-            case "battery": return "Battery Saver";
-            default: return "Smart";
+            case "always_performance": return s("mode_always");
+            case "balanced": return s("mode_balanced");
+            case "battery": return s("mode_battery");
+            default: return s("mode_smart");
         }
     }
 
     private void updateDashboardDynamic() {
         if (dynProfile == null) return;
-        dynProfile.setText(OverlayService.prettyProfile(currentProfile)
+        dynProfile.setText(OverlayService.prettyProfile(this, currentProfile)
                 + "  ·  " + prettyMode(config.masterMode));
         String guardText = "";
         if (safeMode) {
-            guardText = "🛡 SAFE MODE — Balanced forced, heavy tunings off. "
-                    + "নিচের Advanced card থেকে clear করতে পারো।";
+            guardText = s("guard_safe");
         }
         switch (guardState) {
             case "safe_mode":
                 break; // keep safe-mode text above
             case "thermal":
-                guardText = "🌡 Thermal guard active — ফোন ঠান্ডা হলে Performance ফিরবে";
+                guardText = s("guard_thermal");
                 break;
             case "screen_off":
-                guardText = "Paused (screen off)";
+                guardText = s("guard_screen");
                 break;
             case "low_battery":
-                guardText = "Paused (battery below 20%)";
+                guardText = s("guard_low");
                 break;
             default:
                 if (!safeMode && "smart".equals(config.masterMode) && !foregroundPkg.isEmpty()) {
-                    guardText = "Foreground: " + foregroundPkg;
+                    guardText = s("foreground", foregroundPkg);
                 }
         }
         dynGuard.setText(guardText);
@@ -659,10 +646,10 @@ public class MainActivity extends Activity {
             if (l >= 0 && s > 0) level = l * 100 / s;
         }
         StringBuilder sb = new StringBuilder();
-        sb.append("RAM ").append(usedMb).append(" / ").append(totalMb)
+        sb.append(s("ram_label")).append(" ").append(usedMb).append(" / ").append(totalMb)
           .append(" MB (").append(pct).append("%)");
-        if (socTempC >= 0) sb.append("   ·   CPU ").append(socTempC).append("°C");
-        if (battTempC >= 0) sb.append("   ·   Battery ").append(battTempC).append("°C");
+        if (socTempC >= 0) sb.append("   ·   ").append(s("cpu_label")).append(" ").append(socTempC).append("°C");
+        if (battTempC >= 0) sb.append("   ·   ").append(s("battery_label")).append(" ").append(battTempC).append("°C");
         if (level >= 0) sb.append("   ·   ").append(level).append("%");
         dynStats.setText(sb.toString());
     }
@@ -680,16 +667,13 @@ public class MainActivity extends Activity {
 
     private void buildAppsTab() {
         content.removeAllViews();
-        content.addView(sectionTitle("Per-app boost (Smart mode)"));
-        TextView hint = text(
-                "যেসব app select করবে, Smart mode-এ সেগুলো foreground-এ এলেই "
-                + "profile apply হবে। AntiGem আগে থেকেই select করা আছে।",
-                12, MUTED, false);
+        content.addView(sectionTitle(s("apps_title")));
+        TextView hint = text(s("apps_hint"), 12, MUTED, false);
         hint.setPadding(dp(4), 0, dp(4), dp(10));
         content.addView(hint);
 
         EditText search = new EditText(this);
-        search.setHint("Search apps…");
+        search.setHint(s("search_apps"));
         search.setTextColor(TEXT);
         search.setHintTextColor(MUTED);
         search.setSingleLine(true);
@@ -719,7 +703,7 @@ public class MainActivity extends Activity {
         content.addView(appsList);
 
         if (allApps == null) {
-            appsList.addView(text("Loading apps…", 13, MUTED, false));
+            appsList.addView(text(s("loading_apps"), 13, MUTED, false));
             bg.execute(new Runnable() {
                 @Override public void run() {
                     final List<AppEntry> loaded = loadInstalledApps();
@@ -808,7 +792,7 @@ public class MainActivity extends Activity {
             final Button profileBtn = new Button(this);
             profileBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
             profileBtn.setText("performance".equals(config.apps.get(e.pkg))
-                    ? "PERF" : "BAL");
+                    ? s("perf_abbr") : s("bal_abbr"));
             profileBtn.setTextColor(ACCENT);
             profileBtn.setVisibility(selected ? View.VISIBLE : View.INVISIBLE);
             profileBtn.setOnClickListener(new View.OnClickListener() {
@@ -816,8 +800,8 @@ public class MainActivity extends Activity {
                     String cur = config.apps.get(e.pkg);
                     String next = "performance".equals(cur) ? "balanced" : "performance";
                     config.apps.put(e.pkg, next);
-                    profileBtn.setText("performance".equals(next) ? "PERF" : "BAL");
-                    saveConfigAsync("Could not save config (root?)");
+                    profileBtn.setText("performance".equals(next) ? s("perf_abbr") : s("bal_abbr"));
+                    saveConfigAsync(s("save_failed"));
                 }
             });
             row.addView(profileBtn);
@@ -832,34 +816,37 @@ public class MainActivity extends Activity {
                     if (v) {
                         if (!SBoostConfig.isValidPackage(e.pkg)) return;
                         config.apps.put(e.pkg, "performance");
-                        profileBtn.setText("PERF");
+                        profileBtn.setText(s("perf_abbr"));
                         profileBtn.setVisibility(View.VISIBLE);
                     } else {
                         config.apps.remove(e.pkg);
                         profileBtn.setVisibility(View.INVISIBLE);
                     }
-                    saveConfigAsync("Could not save config (root?)");
+                    saveConfigAsync(s("save_failed"));
                 }
             });
             row.addView(cb);
             appsList.addView(row);
         }
         if (shown == 0) {
-            appsList.addView(text("No apps match.", 13, MUTED, false));
+            appsList.addView(text(s("no_apps"), 13, MUTED, false));
         }
     }
 
     // ------------------------------------------------------------ settings
     private void buildSettingsTab() {
         content.removeAllViews();
-        content.addView(sectionTitle("Module & watcher"));
+        content.addView(sectionTitle(s("settings_module_watcher")));
         LinearLayout mod = card();
-        mod.addView(text("Module: " + (modulePresent
-                ? (moduleDisabled ? "installed (disabled)" : "active " + moduleVersion)
-                : "not installed"), 14, TEXT, true));
-        mod.addView(text("Watcher: " + (watcherRunning ? "running" : "stopped"),
+        mod.addView(text(s("module_label", modulePresent
+                ? (moduleDisabled ? s("module_state_disabled")
+                                  : s("module_state_active", moduleVersion))
+                : s("module_state_missing")), 14, TEXT, true));
+        mod.addView(text(s("watcher_label",
+                watcherRunning ? s("watcher_state_running")
+                               : s("watcher_state_stopped")),
                 13, MUTED, false));
-        Button restart = actionButton("Restart watcher");
+        Button restart = actionButton(s("restart_watcher"));
         restart.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
                 bg.execute(new Runnable() {
@@ -871,7 +858,7 @@ public class MainActivity extends Activity {
                             @Override public void run() {
                                 Toast.makeText(MainActivity.this,
                                         r.output.trim().isEmpty()
-                                                ? "Watcher restart sent"
+                                                ? s("watcher_restart_sent")
                                                 : r.output.trim(),
                                         Toast.LENGTH_SHORT).show();
                                 refreshStatus(false);
@@ -882,18 +869,17 @@ public class MainActivity extends Activity {
             }
         });
         mod.addView(restart);
-        Button logBtn = actionButton("View log");
+        Button logBtn = actionButton(s("view_log"));
         logBtn.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { showLog(); }
         });
         mod.addView(logBtn);
         content.addView(mod);
 
-        content.addView(sectionTitle("Overlay"));
+        content.addView(sectionTitle(s("overlay_section")));
         LinearLayout ov = card();
         final boolean overlayOn = isOverlayRunning();
-        ov.addView(guardRow("Floating overlay",
-                "RAM / temperature / mode pill on top of other apps. Drag to move.",
+        ov.addView(guardRow(s("overlay_title"), s("overlay_desc"),
                 overlayOn, new CompoundButton.OnCheckedChangeListener() {
                     @Override public void onCheckedChanged(CompoundButton b, boolean v) {
                         if (suppressListeners) return;
@@ -904,15 +890,15 @@ public class MainActivity extends Activity {
                 }));
         content.addView(ov);
 
-        content.addView(sectionTitle("Updates"));
+        content.addView(sectionTitle(s("updates_section")));
         LinearLayout up = card();
-        final TextView upStatus = text("SBoost AI v" + Updater.CURRENT_VERSION_NAME,
+        final TextView upStatus = text(s("version_label", Updater.CURRENT_VERSION_NAME),
                 14, TEXT, true);
         up.addView(upStatus);
-        Button check = actionButton("Check for updates");
+        Button check = actionButton(s("check_updates"));
         check.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
-                upStatus.setText("Checking…");
+                upStatus.setText(s("checking_updates"));
                 bg.execute(new Runnable() {
                     @Override public void run() {
                         final Updater.UpdateInfo info = Updater.checkBlocking();
@@ -928,22 +914,61 @@ public class MainActivity extends Activity {
         up.addView(check);
         content.addView(up);
 
-        content.addView(sectionTitle("About & safety"));
+        content.addView(sectionTitle(s("language_section")));
+        content.addView(buildLanguageCard());
+
+        content.addView(sectionTitle(s("about_section")));
         LinearLayout about = card();
-        about.addView(text(
-                "SBoost AI v" + Updater.CURRENT_VERSION_NAME + " by Sifat\n\n"
-                + "• Thermal protection is never disabled.\n"
-                + "• Performance governor is never locked; schedutil stays in charge.\n"
-                + "• Everything is reversible: disable the module in KernelSU "
-                + "and reboot to return fully to stock.\n"
-                + "• Config lives in /data/adb/sboost/config.conf and can be "
-                + "edited by hand.\n\n"
-                + "Honest limit: on a 4GB RAM entry-level phone this removes "
-                + "avoidable lag (app kills, slow ramp-up, background clutter) "
-                + "and protects battery when idle. It cannot create RAM or "
-                + "remove heat throttling during long renders.",
+        about.addView(text(s("about_body", Updater.CURRENT_VERSION_NAME),
                 13, MUTED, false));
         content.addView(about);
+    }
+
+    private LinearLayout buildLanguageCard() {
+        LinearLayout c = card();
+        TextView desc = text(s("language_desc"), 12, MUTED, false);
+        desc.setPadding(0, 0, 0, dp(8));
+        c.addView(desc);
+        final String current = Strings.lang(this);
+        for (int i = 0; i < Strings.CODES.length; i++) {
+            final String code = Strings.CODES[i];
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(6), dp(10), dp(6), dp(10));
+            boolean selected = code.equals(current);
+            TextView mark = text(selected ? "●" : "○", 16,
+                    selected ? ACCENT : MUTED, true);
+            row.addView(mark);
+            LinearLayout texts = new LinearLayout(this);
+            texts.setOrientation(LinearLayout.VERTICAL);
+            texts.setPadding(dp(12), 0, 0, 0);
+            texts.addView(text(Strings.NATIVE_NAMES[i], 15,
+                    selected ? ACCENT : TEXT, selected));
+            texts.addView(text(Strings.ENGLISH_NAMES[i], 11, MUTED, false));
+            row.addView(texts, new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            if (selected) {
+                GradientDrawable g = new GradientDrawable();
+                g.setColor(Color.rgb(43, 36, 20));
+                g.setCornerRadius(dp(12));
+                g.setStroke(dp(1), ACCENT);
+                row.setBackground(g);
+            }
+            row.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    if (code.equals(Strings.lang(MainActivity.this))) return;
+                    Strings.setLang(MainActivity.this, code);
+                    // rebuild whole shell so every string + direction applies
+                    buildShell();
+                    showTab(currentTab);
+                    updateHeaderStatus();
+                    refreshStatus(false);
+                }
+            });
+            c.addView(row);
+        }
+        return c;
     }
 
     private Button actionButton(String label) {
@@ -973,14 +998,14 @@ public class MainActivity extends Activity {
                     @Override public void run() {
                         ScrollView sv = new ScrollView(MainActivity.this);
                         TextView tv = text(r.output.trim().isEmpty()
-                                ? "(log is empty)" : r.output, 11, TEXT, false);
+                                ? s("log_empty") : r.output, 11, TEXT, false);
                         tv.setTypeface(Typeface.MONOSPACE);
                         tv.setPadding(dp(16), dp(12), dp(16), dp(12));
                         sv.addView(tv);
                         new AlertDialog.Builder(MainActivity.this)
-                                .setTitle("SBoost log")
+                                .setTitle(s("log_title"))
                                 .setView(sv)
-                                .setPositiveButton("Close", null)
+                                .setPositiveButton(s("close"), null)
                                 .show();
                     }
                 });
@@ -1002,8 +1027,7 @@ public class MainActivity extends Activity {
 
     private void startOverlay(final CompoundButton toggle) {
         if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(this)) {
-            Toast.makeText(this,
-                    "Allow \"display over other apps\", then turn the overlay on again",
+            Toast.makeText(this, s("overlay_permission_toast"),
                     Toast.LENGTH_LONG).show();
             suppressListeners = true;
             toggle.setChecked(false);
@@ -1046,9 +1070,9 @@ public class MainActivity extends Activity {
         LinearLayout c = card();
         LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) c.getLayoutParams();
         lp.leftMargin = dp(14); lp.rightMargin = dp(14);
-        c.addView(text("Update available: v" + info.latestVersionName, 15, ACCENT, true));
+        c.addView(text(s("update_available", info.latestVersionName), 15, ACCENT, true));
         if (!info.notes.isEmpty()) c.addView(text(info.notes, 12, MUTED, false));
-        Button dl = actionButton("Download update");
+        Button dl = actionButton(s("download_update"));
         dl.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { openUrl(info.apkUrl); }
         });
@@ -1059,17 +1083,15 @@ public class MainActivity extends Activity {
 
     private void showUpdateResult(Updater.UpdateInfo info, TextView status) {
         if (!info.checked) {
-            status.setText("Could not check (no connection?). "
-                    + "Current: v" + Updater.CURRENT_VERSION_NAME);
+            status.setText(s("update_check_failed", Updater.CURRENT_VERSION_NAME));
             return;
         }
         if (info.updateAvailable) {
-            status.setText("Update available: v" + info.latestVersionName
+            status.setText(s("update_available", info.latestVersionName)
                     + (info.notes.isEmpty() ? "" : "\n" + info.notes));
             showUpdateBanner(info);
         } else {
-            status.setText("You are up to date (v"
-                    + Updater.CURRENT_VERSION_NAME + ")");
+            status.setText(s("up_to_date", Updater.CURRENT_VERSION_NAME));
         }
     }
 

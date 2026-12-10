@@ -18,7 +18,7 @@ Plus fixed **Balanced** and **Battery Saver** modes.
 ## Install
 
 1. KernelSU (or Magisk) app → **Modules** → **Install from storage** →
-   pick `SBoostAI_Module_v0.1.2.zip`.
+   pick `SBoostAI_Module_v0.1.3.zip`.
 2. **Reboot.** The **SBoost AI companion app installs automatically**
    (it is bundled inside the module zip) — no separate APK install.
    Open it and grant **root** when asked.
@@ -37,6 +37,21 @@ Updates: when a new version is published on GitHub, the KernelSU/Magisk
 Modules tab shows an **Update** badge on SBoost AI — tap it to update.
 The companion app also checks for updates itself (Settings → Check for
 updates, plus a silent daily check).
+
+## Languages
+
+The companion app UI is available in **12 languages**: English (default),
+বাংলা (Bengali), हिन्दी (Hindi), اردو (Urdu), العربية (Arabic),
+Español (Spanish), Português (Portuguese), Русский (Russian),
+Bahasa Indonesia (Indonesian), Türkçe (Turkish), Français (French) and
+Deutsch (German).
+
+Pick yours in the app: **Settings → Language**. The whole UI switches
+immediately and the choice is remembered. First run is always English,
+whatever the phone's system language is. Arabic and Urdu render
+right-to-left. Log output stays English (it is diagnostics). Translations
+are community-quality and not yet native-speaker reviewed — corrections
+are welcome.
 
 ## How per-app select works
 
@@ -138,6 +153,7 @@ normally.
   responsiveness; it cannot remove the chip/RAM limits of a 4GB
   entry-level phone. Render-time lag gets better (fewer kills, faster
   ramp), not zero.
+- App translations (12 languages) are not yet native-speaker reviewed.
 - Overlay FPS is best-effort via SurfaceFlinger latency parsing; on
   builds where that returns nothing useful, the overlay shows
   RAM/temperature/mode only.
@@ -175,6 +191,8 @@ module/            KernelSU/Magisk module source (zip root = this folder)
   sboost/          common.sh, profiles.sh, boot_tune.sh,
                    watcher.sh, watcher_ctl.sh
 app/               companion app source (manual aapt2/javac/d8 pipeline)
+  i18n/            UI string tables, 12 languages (gen_strings.py builds
+                   Strings.java and fails the build if a key is missing)
 update.json        module update metadata (KernelSU/Magisk)
 version.json       app update metadata
 CHANGELOG.md

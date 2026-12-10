@@ -22,6 +22,9 @@ mkdir -p build/classes build/dex build/gen
 rm -f build/compiled_res.zip build/unsigned.apk build/withdex.apk build/aligned.apk
 rm -rf build/dex build/classes; mkdir -p build/dex build/classes
 
+echo "[0/6] i18n string table (completeness-checked)"
+python3 gen_strings.py
+
 echo "[1/6] aapt2 compile+link"
 "$BT/aapt2" compile --dir res -o build/compiled_res.zip
 "$BT/aapt2" link -o build/unsigned.apk -I "$ANDROID_JAR" \
