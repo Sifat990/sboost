@@ -1,1 +1,1 @@
-{"apkUrl":"https://github.com/Sifat990/sboost/releases/download/v0.1/SBoostAI.apk","notes":"First release: Smart per-app boost, Always Performance with thermal/battery guards, ZRAM/LMKD/I-O boot tunings, floating overlay.","versionCode":1,"versionName":"0.1"}
+{"apkUrl":"https://github.com/Sifat990/sboost/releases/download/v0.1.1/SBoostAI.apk","notes":"Companion app now auto-installs when you flash the module - no separate APK install needed.","versionCode":2,"versionName":"0.1.1"}

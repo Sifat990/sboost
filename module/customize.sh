@@ -4,7 +4,7 @@
 
 ui_print " "
 ui_print "  ===================================="
-ui_print "        S B o o s t   A I   v0.1"
+ui_print "        S B o o s t   A I   v0.1.1"
 ui_print "     Smart performance for 4GB RAM"
 ui_print "  ===================================="
 ui_print " "
@@ -42,9 +42,28 @@ set_perm "$MODPATH/service.sh" 0 0 0755
 set_perm "$MODPATH/post-fs-data.sh" 0 0 0755
 set_perm "$MODPATH/uninstall.sh" 0 0 0755
 set_perm "$MODPATH/action.sh" 0 0 0755
+set_perm "$MODPATH/SBoostAI.apk" 0 0 0644
+
+# companion app auto-install (best effort - never fail module install).
+# Works when flashing from the KernelSU/Magisk app (system booted);
+# in recovery pm is unavailable and service.sh installs it on first boot.
+ui_print " "
+if [ -f "$MODPATH/SBoostAI.apk" ] && command -v pm >/dev/null 2>&1; then
+    ui_print "  Installing SBoost AI companion app..."
+    _out=$(pm install -r "$MODPATH/SBoostAI.apk" 2>&1)
+    if pm path com.sifat.sboost >/dev/null 2>&1; then
+        ui_print "  Companion app installed."
+    else
+        ui_print "  App install deferred to first boot"
+        ui_print "  (pm said: $_out)"
+    fi
+else
+    ui_print "  Companion app will auto-install"
+    ui_print "  on first boot after reboot."
+fi
 
 ui_print " "
-ui_print "  Install the SBoost AI companion app"
-ui_print "  (SBoostAI.apk) to select apps and"
-ui_print "  switch modes. Reboot to activate."
+ui_print "  Reboot to activate. The SBoost AI"
+ui_print "  app installs automatically - open"
+ui_print "  it to select apps and switch modes."
 ui_print " "

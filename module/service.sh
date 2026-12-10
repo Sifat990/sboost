@@ -16,6 +16,9 @@ sleep 5
 
 mkdir -p /data/adb/sboost 2>/dev/null
 
+# companion app auto-install/update (background, capped retries, never blocks boot)
+nohup sh "$MODDIR/sboost/app_install.sh" >/dev/null 2>&1 &
+
 # boot tunings (ZRAM resize can take a few seconds - keep it background)
 nohup sh "$MODDIR/sboost/boot_tune.sh" >/dev/null 2>&1 &
 

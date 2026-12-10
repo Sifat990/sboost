@@ -20,8 +20,8 @@ import java.net.URL;
  */
 public final class Updater {
 
-    public static final int CURRENT_VERSION_CODE = 1;
-    public static final String CURRENT_VERSION_NAME = "0.1";
+    public static final int CURRENT_VERSION_CODE = 2;
+    public static final String CURRENT_VERSION_NAME = "0.1.1";
 
     private static final String[] VERSION_URLS = {
             "https://cdn.jsdelivr.net/gh/Sifat990/sboost@main/version.json",

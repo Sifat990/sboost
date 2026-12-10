@@ -1,5 +1,15 @@
 # SBoost AI Changelog
 
+## v0.1.1 (2026-12-10)
+- **Companion app auto-install**: `SBoostAI.apk` is now bundled inside
+  the module zip. Flashing the module installs the app right away when
+  flashing from the KernelSU/Magisk app; otherwise it installs
+  automatically on first boot after reboot (retried on up to 3 boots,
+  logged, never blocks boot). No separate APK install step.
+- Module updates auto-update the companion app when the bundled copy is
+  newer than the installed one.
+- App version bumped to 0.1.1 (versionCode 2) to match.
+
 ## v0.1 (2026-12-10)
 First release.
 

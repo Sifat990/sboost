@@ -18,11 +18,20 @@ Plus fixed **Balanced** and **Battery Saver** modes.
 ## Install
 
 1. KernelSU (or Magisk) app → **Modules** → **Install from storage** →
-   pick `SBoostAI_Module_v0.1.zip`.
-2. **Reboot.**
-3. Install `SBoostAI.apk`, open it, grant **root** when asked.
-4. Optional: Settings tab → turn on the floating overlay (grant
+   pick `SBoostAI_Module_v0.1.1.zip`.
+2. **Reboot.** The **SBoost AI companion app installs automatically**
+   (it is bundled inside the module zip) — no separate APK install.
+   Open it and grant **root** when asked.
+3. Optional: Settings tab → turn on the floating overlay (grant
    "display over other apps" when asked).
+
+Fallback: if the app does not appear after reboot (rare — the module
+retries on up to 3 boots and logs to `/data/adb/sboost/sboost.log`),
+install `SBoostAI.apk` from the GitHub release manually. Note: while
+the module is active it keeps the companion app installed — uninstalling
+the app alone will be undone on next boot; disable/remove the module
+first if you want both gone. Module updates also auto-update the app
+when the bundled copy is newer.
 
 Updates: when a new version is published on GitHub, the KernelSU/Magisk
 Modules tab shows an **Update** badge on SBoost AI — tap it to update.
