@@ -24,7 +24,9 @@ import android.provider.Settings;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.util.TypedValue;
+import android.view.Display;
 import android.view.Gravity;
+import android.view.WindowManager;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
@@ -87,9 +89,17 @@ public class MainActivity extends Activity {
     private String foregroundPkg = "";
     private int socTempC = -1;
     private int battTempC = -1;
+    private long zramDisksizeBytes = -1;
+    private String chargeStatus = "";
+    private long chargeCurrentRaw = 0;
+    private long chargeVoltageRaw = 0;
+    private int chargeCapacity = -1;
+    private long chargeCounterUah = -1;
+    private long chargeFullUah = -1;
+    private String chargeType = "";
 
     private LinearLayout content;
-    private TextView[] tabViews = new TextView[3];
+    private TextView[] tabViews = new TextView[4];
     private int currentTab = 0;
     private TextView headerStatus;
     private LinearLayout updateBanner;
@@ -97,7 +107,15 @@ public class MainActivity extends Activity {
     private final Runnable dashboardTicker = new Runnable() {
         @Override public void run() {
             if (currentTab == 0) refreshStatus(false);
+            if (currentTab == 2) refreshBackgroundList();
             ui.postDelayed(this, 4000);
+        }
+    };
+
+    private final Runnable fpsTicker = new Runnable() {
+        @Override public void run() {
+            if (currentTab == 0 && configLoaded) refreshFps();
+            ui.postDelayed(this, 1000);
         }
     };
 
@@ -115,6 +133,8 @@ public class MainActivity extends Activity {
         super.onResume();
         ui.removeCallbacks(dashboardTicker);
         ui.postDelayed(dashboardTicker, 4000);
+        ui.removeCallbacks(fpsTicker);
+        ui.postDelayed(fpsTicker, 1000);
         if (configLoaded) refreshStatus(false);
     }
 
@@ -122,6 +142,7 @@ public class MainActivity extends Activity {
     protected void onPause() {
         super.onPause();
         ui.removeCallbacks(dashboardTicker);
+        ui.removeCallbacks(fpsTicker);
     }
 
     // ------------------------------------------------------------ shell UI
@@ -199,8 +220,9 @@ public class MainActivity extends Activity {
         LinearLayout tabs = new LinearLayout(this);
         tabs.setOrientation(LinearLayout.HORIZONTAL);
         tabs.setPadding(dp(14), dp(4), dp(14), dp(10));
-        String[] names = {s("tab_dashboard"), s("tab_apps"), s("tab_settings")};
-        for (int i = 0; i < 3; i++) {
+        String[] names = {s("tab_dashboard"), s("tab_apps"),
+                s("tab_background"), s("tab_settings")};
+        for (int i = 0; i < 4; i++) {
             final int idx = i;
             TextView tab = text(names[i], 14, MUTED, true);
             tab.setGravity(Gravity.CENTER);
@@ -231,7 +253,7 @@ public class MainActivity extends Activity {
     }
 
     private void paintTabs() {
-        for (int i = 0; i < 3; i++) {
+        for (int i = 0; i < 4; i++) {
             GradientDrawable g = new GradientDrawable();
             g.setCornerRadius(dp(12));
             if (i == currentTab) {
@@ -257,6 +279,7 @@ public class MainActivity extends Activity {
         }
         if (idx == 0) buildDashboard();
         else if (idx == 1) buildAppsTab();
+        else if (idx == 2) buildBackgroundTab();
         else buildSettingsTab();
     }
 
@@ -270,6 +293,8 @@ public class MainActivity extends Activity {
                         configLoaded = true;
                         showTab(currentTab);
                         refreshStatus(true);
+                        applyPeakRefreshAsync();
+                        syncBgAlertService();
                     }
                 });
             }
@@ -306,7 +331,15 @@ public class MainActivity extends Activity {
                         + "cat " + SBoostConfig.STATE_PATH + " 2>/dev/null; echo ---; "
                         + "sh " + SBoostConfig.MODULE_DIR + "/sboost/watcher_ctl.sh status 2>/dev/null; echo ---; "
                         + "for z in /sys/class/thermal/thermal_zone*; do echo \"TZ $(cat $z/type 2>/dev/null) $(cat $z/temp 2>/dev/null)\"; done; "
-                        + "echo BATT_TEMP $(cat /sys/class/power_supply/battery/temp 2>/dev/null)";
+                        + "echo BATT_TEMP $(cat /sys/class/power_supply/battery/temp 2>/dev/null); "
+                        + "echo ZRAM_DISKSIZE $(cat /sys/block/zram0/disksize 2>/dev/null); "
+                        + "echo CHG_STATUS $(cat /sys/class/power_supply/battery/status 2>/dev/null); "
+                        + "echo CHG_CURRENT $(cat /sys/class/power_supply/battery/current_now 2>/dev/null); "
+                        + "echo CHG_VOLTAGE $(cat /sys/class/power_supply/battery/voltage_now 2>/dev/null); "
+                        + "echo CHG_CAPACITY $(cat /sys/class/power_supply/battery/capacity 2>/dev/null); "
+                        + "echo CHG_COUNTER $(cat /sys/class/power_supply/battery/charge_counter 2>/dev/null); "
+                        + "echo CHG_FULL $(cat /sys/class/power_supply/battery/charge_full 2>/dev/null); "
+                        + "echo CHG_TYPE $(cat /sys/class/power_supply/battery/charge_type 2>/dev/null) $(cat /sys/class/power_supply/usb/usb_type 2>/dev/null)";
                 RootShell.Result r = RootShell.run(cmd, 10000);
                 parseStatus(r.output);
                 ui.post(new Runnable() {
@@ -330,6 +363,7 @@ public class MainActivity extends Activity {
         safeMode = false;
         socTempC = -1;
         battTempC = -1;
+        zramDisksizeBytes = -1;
         if (out == null) return;
         for (String raw : out.split("\n")) {
             String line = raw.trim();
@@ -344,7 +378,30 @@ public class MainActivity extends Activity {
             else if (line.startsWith("foreground="))
                 foregroundPkg = line.substring(11);
             else if (line.startsWith("running")) watcherRunning = true;
-            else if (line.startsWith("BATT_TEMP ")) {
+            else if (line.startsWith("ZRAM_DISKSIZE ")) {
+                try {
+                    zramDisksizeBytes = Long.parseLong(line.substring(14).trim());
+                } catch (NumberFormatException ignored) {}
+            } else if (line.startsWith("CHG_STATUS ")) {
+                chargeStatus = line.substring(11).trim();
+            } else if (line.startsWith("CHG_CURRENT ")) {
+                try { chargeCurrentRaw = Long.parseLong(line.substring(12).trim()); }
+                catch (NumberFormatException ignored) {}
+            } else if (line.startsWith("CHG_VOLTAGE ")) {
+                try { chargeVoltageRaw = Long.parseLong(line.substring(12).trim()); }
+                catch (NumberFormatException ignored) {}
+            } else if (line.startsWith("CHG_CAPACITY ")) {
+                try { chargeCapacity = Integer.parseInt(line.substring(13).trim()); }
+                catch (NumberFormatException ignored) {}
+            } else if (line.startsWith("CHG_COUNTER ")) {
+                try { chargeCounterUah = Long.parseLong(line.substring(12).trim()); }
+                catch (NumberFormatException ignored) {}
+            } else if (line.startsWith("CHG_FULL ")) {
+                try { chargeFullUah = Long.parseLong(line.substring(9).trim()); }
+                catch (NumberFormatException ignored) {}
+            } else if (line.startsWith("CHG_TYPE ")) {
+                chargeType = line.substring(9).trim();
+            } else if (line.startsWith("BATT_TEMP ")) {
                 try {
                     long t = Long.parseLong(line.substring(10).trim());
                     battTempC = (t > 200 || t < -200) ? (int) (t / 10) : (int) t;
@@ -382,6 +439,7 @@ public class MainActivity extends Activity {
 
     // ------------------------------------------------------------ dashboard
     private TextView dynProfile, dynStats, dynGuard;
+    private TextView dynFps, dynDisplay, dynCharge;
     private ProgressBar dynRamBar;
     private final Map<String, LinearLayout> modeCards = new HashMap<>();
 
@@ -417,6 +475,55 @@ public class MainActivity extends Activity {
         dynStats = text("", 13, MUTED, false);
         status.addView(dynStats);
         content.addView(status);
+
+        // FPS + display card
+        content.addView(sectionTitle(s("fps_display_section")));
+        LinearLayout disp = card();
+        dynFps = text(s("fps_label") + "  —", 24, TEXT, true);
+        disp.addView(dynFps);
+        dynDisplay = text("", 13, MUTED, false);
+        disp.addView(dynDisplay);
+        disp.addView(guardRow(s("peak_title"), s("peak_desc"),
+                config.peakRefresh, new CompoundButton.OnCheckedChangeListener() {
+                    @Override public void onCheckedChanged(CompoundButton b, boolean v) {
+                        if (suppressListeners) return;
+                        config.peakRefresh = v;
+                        saveConfigAsync(s("save_failed"));
+                        applyPeakRefreshAsync();
+                    }
+                }));
+        content.addView(disp);
+
+        // prominent overlay toggle (also in Settings)
+        LinearLayout ovCard = card();
+        ovCard.addView(guardRow(s("overlay_title"), s("overlay_desc"),
+                isOverlayRunning(), new CompoundButton.OnCheckedChangeListener() {
+                    @Override public void onCheckedChanged(CompoundButton b, boolean v) {
+                        if (suppressListeners) return;
+                        if (v) startOverlay(b);
+                        else stopService(new Intent(MainActivity.this,
+                                OverlayService.class));
+                    }
+                }));
+        content.addView(ovCard);
+
+        // charging monitor + safe drain-reduction boost
+        content.addView(sectionTitle(s("charging_section")));
+        LinearLayout chg = card();
+        dynCharge = text("—", 15, TEXT, true);
+        chg.addView(dynCharge);
+        chg.addView(guardRow(s("charge_boost"), s("charge_boost_desc"),
+                config.chargeBoost, new CompoundButton.OnCheckedChangeListener() {
+                    @Override public void onCheckedChanged(CompoundButton b, boolean v) {
+                        if (suppressListeners) return;
+                        config.chargeBoost = v;
+                        saveConfigAsync(s("save_failed"));
+                    }
+                }));
+        TextView chgHonest = text(s("charging_honest"), 12, MUTED, false);
+        chgHonest.setPadding(0, dp(8), 0, 0);
+        chg.addView(chgHonest);
+        content.addView(chg);
 
         // master mode selector
         content.addView(sectionTitle(s("master_mode")));
@@ -476,14 +583,7 @@ public class MainActivity extends Activity {
             });
             adv.addView(clearSafe);
         }
-        adv.addView(guardRow(s("zram_title"), s("zram_desc"),
-                config.zramResize, new CompoundButton.OnCheckedChangeListener() {
-                    @Override public void onCheckedChanged(CompoundButton b, boolean v) {
-                        if (suppressListeners) return;
-                        config.zramResize = v;
-                        saveConfigAsync(s("save_failed"));
-                    }
-                }));
+        adv.addView(buildZramSelector());
         adv.addView(guardRow(s("bg_title"), s("bg_desc"),
                 config.bgCleanup, new CompoundButton.OnCheckedChangeListener() {
                     @Override public void onCheckedChanged(CompoundButton b, boolean v) {
@@ -621,6 +721,9 @@ public class MainActivity extends Activity {
             case "low_battery":
                 guardText = s("guard_low");
                 break;
+            case "charging_boost":
+                guardText = s("guard_charging");
+                break;
             default:
                 if (!safeMode && "smart".equals(config.masterMode) && !foregroundPkg.isEmpty()) {
                     guardText = s("foreground", foregroundPkg);
@@ -652,6 +755,49 @@ public class MainActivity extends Activity {
         if (battTempC >= 0) sb.append("   ·   ").append(s("battery_label")).append(" ").append(battTempC).append("°C");
         if (level >= 0) sb.append("   ·   ").append(level).append("%");
         dynStats.setText(sb.toString());
+        updateChargeDynamic(level);
+    }
+
+    private void updateChargeDynamic(int battLevel) {
+        if (dynCharge == null) return;
+        String statusText;
+        switch (chargeStatus) {
+            case "Charging": statusText = s("charge_charging"); break;
+            case "Discharging": statusText = s("charge_discharging"); break;
+            case "Full": statusText = s("charge_full"); break;
+            case "Not charging": statusText = s("charge_not_charging"); break;
+            default: statusText = chargeStatus.isEmpty() ? "—" : chargeStatus;
+        }
+        long ma = ChargeMath.currentMa(chargeCurrentRaw);
+        double volts = ChargeMath.voltageV(chargeVoltageRaw);
+        double watts = ChargeMath.watts(ma, volts);
+        StringBuilder cb = new StringBuilder();
+        cb.append(s("charge_status", statusText));
+        int pct = chargeCapacity >= 0 ? chargeCapacity : battLevel;
+        if (pct >= 0) cb.append("  ·  ").append(pct).append("%");
+        if (battTempC >= 0) cb.append("  ·  ").append(battTempC).append("°C");
+        cb.append("\n");
+        if (watts >= 0) {
+            cb.append(s("charge_power",
+                    String.format(Locale.ROOT, "%.1f", watts)));
+            cb.append("  ·  ").append(s("charge_current_voltage",
+                    String.valueOf(Math.abs(ma)),
+                    String.format(Locale.ROOT, "%.2f", volts)));
+        } else {
+            cb.append(s("charge_power", "—"));
+        }
+        if ("Charging".equals(chargeStatus)) {
+            long sec = ChargeMath.secondsToFull(
+                    chargeCounterUah, chargeFullUah, Math.abs(ma));
+            if (sec > 0) {
+                cb.append("\n").append(s("charge_time_full",
+                        ProcList.formatRuntime(sec)));
+            }
+        }
+        if (!chargeType.isEmpty()) {
+            cb.append("\n").append(s("charge_type", chargeType));
+        }
+        dynCharge.setText(cb.toString());
     }
 
     // ------------------------------------------------------------ apps tab
@@ -917,6 +1063,44 @@ public class MainActivity extends Activity {
         content.addView(sectionTitle(s("language_section")));
         content.addView(buildLanguageCard());
 
+        content.addView(sectionTitle(s("bg_alert_toggle")));
+        LinearLayout bgAlertCard = card();
+        bgAlertCard.addView(guardRow(s("bg_alert_toggle"),
+                s("bg_alert_toggle_desc"), config.bgAlert,
+                new CompoundButton.OnCheckedChangeListener() {
+                    @Override public void onCheckedChanged(CompoundButton b, boolean v) {
+                        if (suppressListeners) return;
+                        config.bgAlert = v;
+                        saveConfigAsync(s("save_failed"));
+                        syncBgAlertService();
+                    }
+                }));
+        content.addView(bgAlertCard);
+
+        content.addView(sectionTitle(s("features_section")));
+        LinearLayout features = card();
+        features.addView(text(s("features_body"), 13, MUTED, false));
+        content.addView(features);
+
+        content.addView(sectionTitle(s("about_author_section")));
+        LinearLayout author = card();
+        author.addView(text(s("about_author_body"), 13, MUTED, false));
+        Button tgAuthor = actionButton(s("telegram_author"));
+        tgAuthor.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                openUrl("https://t.me/Sifat770");
+            }
+        });
+        author.addView(tgAuthor);
+        Button tgChannel = actionButton(s("telegram_channel"));
+        tgChannel.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                openUrl("https://t.me/warmhub_a45g");
+            }
+        });
+        author.addView(tgChannel);
+        content.addView(author);
+
         content.addView(sectionTitle(s("about_section")));
         LinearLayout about = card();
         about.addView(text(s("about_body", Updater.CURRENT_VERSION_NAME),
@@ -1100,6 +1284,296 @@ public class MainActivity extends Activity {
             startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
         } catch (Exception e) {
             Toast.makeText(this, url, Toast.LENGTH_LONG).show();
+        }
+    }
+
+    // ------------------------------------------------- FPS & display
+    private List<Integer> displayRates() {
+        List<Integer> rates = new ArrayList<>();
+        try {
+            WindowManager wm = (WindowManager) getSystemService(WINDOW_SERVICE);
+            Display d = wm.getDefaultDisplay();
+            for (Display.Mode m : d.getSupportedModes()) {
+                int hz = Math.round(m.getRefreshRate());
+                if (hz >= 24 && hz <= 360 && !rates.contains(hz)) rates.add(hz);
+            }
+            Collections.sort(rates);
+        } catch (Exception ignored) {
+        }
+        return rates;
+    }
+
+    private int currentHz() {
+        try {
+            WindowManager wm = (WindowManager) getSystemService(WINDOW_SERVICE);
+            return Math.round(wm.getDefaultDisplay().getRefreshRate());
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
+    private void refreshFps() {
+        if (dynFps == null) return;
+        if (dynDisplay != null) {
+            dynDisplay.setText(s("display_supported",
+                    DisplayModes.formatRates(displayRates()))
+                    + "   ·   " + s("display_current",
+                            String.valueOf(currentHz())));
+        }
+        final String fg = foregroundPkg;
+        bg.execute(new Runnable() {
+            @Override public void run() {
+                final int fps = FpsMeter.fetchBlocking(fg);
+                ui.post(new Runnable() {
+                    @Override public void run() {
+                        if (dynFps == null || currentTab != 0) return;
+                        dynFps.setText(fps >= 0
+                                ? s("fps_label") + "  " + fps
+                                : s("fps_label") + "  —  "
+                                        + s("fps_unavailable"));
+                    }
+                });
+            }
+        });
+    }
+
+    /**
+     * Peak refresh-rate lock via root settings. ON: peak=min=max rate.
+     * OFF: delete the settings so the ROM default (auto) returns.
+     * The detected max is stored in config so the watcher can re-apply
+     * if the ROM resets it.
+     */
+    private void applyPeakRefreshAsync() {
+        final int maxHz = DisplayModes.maxRate(displayRates());
+        final boolean on = config.peakRefresh;
+        if (on && maxHz > 0 && config.peakRefreshHz != maxHz) {
+            config.peakRefreshHz = maxHz;
+            saveConfigAsync(null);
+        }
+        bg.execute(new Runnable() {
+            @Override public void run() {
+                if (on && maxHz > 0) {
+                    RootShell.run("settings put system peak_refresh_rate "
+                            + maxHz + ".0; settings put system "
+                            + "min_refresh_rate " + maxHz + ".0");
+                } else if (!on) {
+                    RootShell.run("settings delete system peak_refresh_rate; "
+                            + "settings delete system min_refresh_rate");
+                }
+            }
+        });
+    }
+
+    // ------------------------------------------------- ZRAM selector
+    private LinearLayout buildZramSelector() {
+        LinearLayout wrap = new LinearLayout(this);
+        wrap.setOrientation(LinearLayout.VERTICAL);
+        wrap.setPadding(0, dp(6), 0, dp(6));
+        wrap.addView(text(s("zram_size_title"), 14, TEXT, true));
+        wrap.addView(text(s("zram_size_desc"), 12, MUTED, false));
+        if (zramDisksizeBytes > 0) {
+            double gb = zramDisksizeBytes / 1073741824.0;
+            wrap.addView(text(s("zram_current",
+                    String.format(Locale.ROOT, "%.1f GB", gb)),
+                    12, GOLD, false));
+        }
+        ActivityManager am = (ActivityManager)
+                getSystemService(Context.ACTIVITY_SERVICE);
+        ActivityManager.MemoryInfo mi = new ActivityManager.MemoryInfo();
+        am.getMemoryInfo(mi);
+        final long totalRamMb = mi.totalMem / (1024 * 1024);
+        final int recommended = ZramMath.recommendedGb(totalRamMb);
+        for (final int gb : ZramMath.OPTIONS_GB) {
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(6), dp(9), dp(6), dp(9));
+            boolean selected = config.zramSizeGb == gb;
+            row.addView(text(selected ? "●" : "○", 16,
+                    selected ? ACCENT : MUTED, true));
+            String label = gb == 0 ? s("zram_stock")
+                    : s("zram_gb", String.valueOf(gb));
+            if (gb == recommended && gb != 0) {
+                label += "  ★ " + s("zram_recommended");
+            }
+            TextView lt = text(label, 14, selected ? ACCENT : TEXT, selected);
+            lt.setPadding(dp(12), 0, 0, 0);
+            row.addView(lt, new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            if (selected) {
+                GradientDrawable g = new GradientDrawable();
+                g.setColor(Color.rgb(43, 36, 20));
+                g.setCornerRadius(dp(12));
+                g.setStroke(dp(1), ACCENT);
+                row.setBackground(g);
+            }
+            row.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    config.zramSizeGb = gb;
+                    config.zramResize = gb > 0;
+                    saveConfigAsync(s("save_failed"));
+                    Toast.makeText(MainActivity.this,
+                            s("zram_applies_reboot"), Toast.LENGTH_LONG).show();
+                    showTab(0);
+                }
+            });
+            wrap.addView(row);
+        }
+        if (ZramMath.isAboveRecommended(config.zramSizeGb, totalRamMb)) {
+            TextView warn = text("⚠ " + s("zram_above_warn"), 12, RED, false);
+            warn.setPadding(0, dp(6), 0, 0);
+            wrap.addView(warn);
+        }
+        return wrap;
+    }
+
+    // ------------------------------------------------- background tab
+    private LinearLayout bgList;
+    private boolean bgLoading = false;
+
+    private void buildBackgroundTab() {
+        content.removeAllViews();
+        content.addView(sectionTitle(s("bg_tab_title")));
+        TextView hint = text(s("bg_tab_hint"), 12, MUTED, false);
+        hint.setPadding(dp(4), 0, dp(4), dp(10));
+        content.addView(hint);
+        Button refresh = actionButton(s("bg_refresh"));
+        LinearLayout.LayoutParams rlp = (LinearLayout.LayoutParams)
+                refresh.getLayoutParams();
+        rlp.bottomMargin = dp(12);
+        refresh.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { refreshBackgroundList(); }
+        });
+        content.addView(refresh);
+        bgList = new LinearLayout(this);
+        bgList.setOrientation(LinearLayout.VERTICAL);
+        bgList.addView(text(s("bg_loading"), 13, MUTED, false));
+        content.addView(bgList);
+        refreshBackgroundList();
+    }
+
+    private void refreshBackgroundList() {
+        if (bgList == null || bgLoading || currentTab != 2) return;
+        bgLoading = true;
+        bg.execute(new Runnable() {
+            @Override public void run() {
+                final ProcList.Result procs = ProcList.fetchBlocking();
+                final PackageManager pm = getPackageManager();
+                final List<ProcList.Entry> user = new ArrayList<>();
+                final Map<String, String> labels = new HashMap<>();
+                for (ProcList.Entry e : procs.entries) {
+                    if (e.pkg.equals(getPackageName())) continue;
+                    if (e.pkg.equals(foregroundPkg)) continue;
+                    try {
+                        ApplicationInfo ai = pm.getApplicationInfo(e.pkg, 0);
+                        if ((ai.flags & ApplicationInfo.FLAG_SYSTEM) != 0) {
+                            continue;
+                        }
+                        labels.put(e.pkg,
+                                pm.getApplicationLabel(ai).toString());
+                        user.add(e);
+                    } catch (Exception ignored) {
+                    }
+                }
+                Collections.sort(user, new Comparator<ProcList.Entry>() {
+                    @Override public int compare(ProcList.Entry a,
+                            ProcList.Entry b) {
+                        return Long.compare(b.runtimeSec, a.runtimeSec);
+                    }
+                });
+                ui.post(new Runnable() {
+                    @Override public void run() {
+                        bgLoading = false;
+                        if (currentTab == 2) renderBackgroundList(user, labels);
+                    }
+                });
+            }
+        });
+    }
+
+    private void renderBackgroundList(List<ProcList.Entry> user,
+            Map<String, String> labels) {
+        if (bgList == null) return;
+        bgList.removeAllViews();
+        if (user.isEmpty()) {
+            bgList.addView(text(s("bg_none"), 13, MUTED, false));
+            return;
+        }
+        for (final ProcList.Entry e : user) {
+            final String label = labels.containsKey(e.pkg)
+                    ? labels.get(e.pkg) : e.pkg;
+            LinearLayout row = card();
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            LinearLayout texts = new LinearLayout(this);
+            texts.setOrientation(LinearLayout.VERTICAL);
+            texts.addView(text(label, 15, TEXT, true));
+            texts.addView(text(s("bg_runtime_ram",
+                    ProcList.formatRuntime(e.runtimeSec),
+                    String.valueOf(e.rssKb / 1024)), 12, MUTED, false));
+            row.addView(texts, new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            Button stop = new Button(this);
+            stop.setText(s("bg_force_stop"));
+            stop.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+            stop.setTextColor(RED);
+            stop.setAllCaps(false);
+            stop.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    confirmForceStop(e.pkg, label);
+                }
+            });
+            row.addView(stop);
+            bgList.addView(row);
+        }
+    }
+
+    private void confirmForceStop(final String pkg, final String label) {
+        if (!SBoostConfig.isValidPackage(pkg)) return;
+        new AlertDialog.Builder(this)
+                .setTitle(s("bg_force_stop"))
+                .setMessage(s("bg_force_stop_confirm", label))
+                .setNegativeButton(s("close"), null)
+                .setPositiveButton(s("bg_force_stop"),
+                        new android.content.DialogInterface.OnClickListener() {
+                            @Override public void onClick(
+                                    android.content.DialogInterface d, int w) {
+                                bg.execute(new Runnable() {
+                                    @Override public void run() {
+                                        RootShell.Result r = RootShell.run(
+                                                "am force-stop " + pkg);
+                                        final boolean ok = r.ok();
+                                        ui.post(new Runnable() {
+                                            @Override public void run() {
+                                                Toast.makeText(
+                                                        MainActivity.this,
+                                                        ok ? s("bg_force_stopped", label)
+                                                           : s("bg_force_stop_failed", label),
+                                                        Toast.LENGTH_SHORT).show();
+                                                refreshBackgroundList();
+                                            }
+                                        });
+                                    }
+                                });
+                            }
+                        })
+                .show();
+    }
+
+    private void syncBgAlertService() {
+        Intent svc = new Intent(this, BgAlertService.class);
+        if (config.bgAlert) {
+            if (Build.VERSION.SDK_INT >= 33) {
+                requestPermissions(new String[]{
+                        android.Manifest.permission.POST_NOTIFICATIONS}, 8);
+            }
+            try {
+                if (Build.VERSION.SDK_INT >= 26) startForegroundService(svc);
+                else startService(svc);
+            } catch (Exception ignored) {
+            }
+        } else {
+            stopService(svc);
         }
     }
 }

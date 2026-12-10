@@ -5,7 +5,7 @@
 #  - thermal protection is NEVER touched or disabled
 #  - performance governor is NEVER locked; schedutil stays in charge
 
-SBOOST_VERSION="v0.1.2"
+SBOOST_VERSION="v0.1.4"
 SBOOST_DATA="${SBOOST_DATA_OVERRIDE:-/data/adb/sboost}"
 SBOOST_CONFIG="$SBOOST_DATA/config.conf"
 SBOOST_STATE="$SBOOST_DATA/state.conf"
@@ -34,15 +34,25 @@ sb_log() {
 #   base_mode=balanced|battery|performance   (used in smart mode)
 #   pause_screen_off=0|1
 #   pause_low_battery=0|1
-#   zram_resize=0|1        (OPT-IN, default 0 - see boot_tune.sh)
+#   zram_resize=0|1        (legacy OPT-IN, default 0 - see boot_tune.sh)
+#   zram_size_gb=0|2|3|4|6 (v0.1.4 selector, 0=stock, next reboot)
 #   bg_cleanup=0|1         (OPT-IN, default 0 - am kill-all on boost)
+#   peak_refresh=0|1       (v0.1.4, default 1: lock display at peak Hz)
+#   peak_refresh_hz=N      (max rate detected by app; watcher re-applies)
+#   bg_alert=0|1           (v0.1.4, app-side background alert)
+#   charge_boost=0|1       (v0.1.4, opt-in drain reduction while charging)
 #   app.<package.name>=performance|balanced
 CFG_MASTER_MODE="smart"
 CFG_BASE_MODE="balanced"
 CFG_PAUSE_SCREEN_OFF="1"
 CFG_PAUSE_LOW_BATTERY="1"
 CFG_ZRAM_RESIZE="0"
+CFG_ZRAM_SIZE_GB="0"
 CFG_BG_CLEANUP="0"
+CFG_PEAK_REFRESH="1"
+CFG_PEAK_REFRESH_HZ="0"
+CFG_BG_ALERT="1"
+CFG_CHARGE_BOOST="0"
 
 sb_load_config() {
     CFG_MASTER_MODE="smart"
@@ -50,7 +60,12 @@ sb_load_config() {
     CFG_PAUSE_SCREEN_OFF="1"
     CFG_PAUSE_LOW_BATTERY="1"
     CFG_ZRAM_RESIZE="0"
+    CFG_ZRAM_SIZE_GB="0"
     CFG_BG_CLEANUP="0"
+    CFG_PEAK_REFRESH="1"
+    CFG_PEAK_REFRESH_HZ="0"
+    CFG_BG_ALERT="1"
+    CFG_CHARGE_BOOST="0"
     [ -f "$SBOOST_CONFIG" ] || return 0
     while IFS='=' read -r _k _v; do
         case "$_k" in
@@ -68,6 +83,20 @@ sb_load_config() {
                 case "$_v" in 0|1) CFG_ZRAM_RESIZE="$_v" ;; esac ;;
             bg_cleanup)
                 case "$_v" in 0|1) CFG_BG_CLEANUP="$_v" ;; esac ;;
+            zram_size_gb)
+                case "$_v" in 0|2|3|4|6) CFG_ZRAM_SIZE_GB="$_v" ;; esac ;;
+            peak_refresh)
+                case "$_v" in 0|1) CFG_PEAK_REFRESH="$_v" ;; esac ;;
+            peak_refresh_hz)
+                case "$_v" in ''|*[!0-9]*) ;;
+                    *) if [ "$_v" -ge 24 ] && [ "$_v" -le 360 ]; then
+                           CFG_PEAK_REFRESH_HZ="$_v"
+                       fi ;;
+                esac ;;
+            bg_alert)
+                case "$_v" in 0|1) CFG_BG_ALERT="$_v" ;; esac ;;
+            charge_boost)
+                case "$_v" in 0|1) CFG_CHARGE_BOOST="$_v" ;; esac ;;
         esac
     done < "$SBOOST_CONFIG"
 }
@@ -91,7 +120,12 @@ base_mode=balanced
 pause_screen_off=1
 pause_low_battery=1
 zram_resize=0
+zram_size_gb=0
 bg_cleanup=0
+peak_refresh=1
+peak_refresh_hz=0
+bg_alert=1
+charge_boost=0
 app.ai.antigem=performance
 EOF
         chmod 644 "$SBOOST_CONFIG" 2>/dev/null
@@ -335,4 +369,45 @@ sb_record_watcher_start() {
         echo "watcher crash loop $(date '+%Y-%m-%d %H:%M:%S' 2>/dev/null)" > "$SBOOST_SAFE_MODE" 2>/dev/null
         sb_log "SAFE MODE ON: watcher started $_count times in 10 minutes (crash loop) - forcing Balanced. Clear it in the SBoost AI app."
     fi
+}
+
+# ------------------------------------------------------------- zram math
+# Target disksize in bytes for a GB option, computed with awk (double
+# precision, exact far beyond our range) - NEVER shell integer math:
+# the v0.1.1 freeze log showed target=-541880320 from overflowing
+# 32-bit arithmetic (ram_kb * 1024 * 75). Echoes empty on invalid input.
+sb_zram_target_bytes() {
+    case "$1" in 2|3|4|6) ;; *) return 0 ;; esac
+    awk -v gb="$1" 'BEGIN { b = gb * 1024 * 1048576;
+        if (b > 0 && b <= 17179869184) printf "%.0f", b }' 2>/dev/null
+}
+
+# bytes -> whole MB (division first, cannot overflow)
+sb_bytes_to_mb() {
+    case "$1" in ''|*[!0-9]*) echo 0; return 0 ;; esac
+    awk -v b="$1" 'BEGIN { printf "%d", b / 1048576 }' 2>/dev/null
+}
+
+# ------------------------------------------------------- peak refresh
+# Re-apply the peak refresh-rate lock if the ROM reset it. Cheap:
+# one settings read; writes only on mismatch. Called by the watcher
+# about once a minute.
+sb_apply_peak_refresh() {
+    [ "$CFG_PEAK_REFRESH" = "1" ] || return 0
+    case "$CFG_PEAK_REFRESH_HZ" in ''|0|*[!0-9]*) return 0 ;; esac
+    _cur=$(settings get system peak_refresh_rate 2>/dev/null)
+    case "$_cur" in
+        "$CFG_PEAK_REFRESH_HZ"|"$CFG_PEAK_REFRESH_HZ".0|"$CFG_PEAK_REFRESH_HZ".00)
+            return 0 ;;
+    esac
+    settings put system peak_refresh_rate "$CFG_PEAK_REFRESH_HZ.0" 2>/dev/null
+    settings put system min_refresh_rate "$CFG_PEAK_REFRESH_HZ.0" 2>/dev/null
+    sb_log "peak_refresh: locked display at ${CFG_PEAK_REFRESH_HZ}Hz (was ${_cur:-unset})"
+}
+
+# 1 if battery status is Charging (read-only; thermal charging
+# controls and current limits are NEVER touched by SBoost)
+sb_is_charging() {
+    _s=$(cat /sys/class/power_supply/battery/status 2>/dev/null)
+    [ "$_s" = "Charging" ] && echo 1 || echo 0
 }

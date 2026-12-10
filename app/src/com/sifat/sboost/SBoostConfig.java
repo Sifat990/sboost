@@ -13,8 +13,13 @@ import java.util.regex.Pattern;
  *   base_mode=balanced|battery|performance
  *   pause_screen_off=0|1
  *   pause_low_battery=0|1
- *   zram_resize=0|1   (OPT-IN, default off since v0.1.2)
+ *   zram_resize=0|1   (legacy OPT-IN, default off since v0.1.2)
+ *   zram_size_gb=0|2|3|4|6  (v0.1.4 selector, 0=stock; next reboot)
  *   bg_cleanup=0|1    (OPT-IN, default off since v0.1.2)
+ *   peak_refresh=0|1  (v0.1.4, default ON: lock display at peak Hz)
+ *   peak_refresh_hz=N (max rate detected by the app, watcher re-applies)
+ *   bg_alert=0|1      (v0.1.4, default ON: long-running bg app alert)
+ *   charge_boost=0|1  (v0.1.4, opt-in: drain reduction while charging)
  *   app.<package.name>=performance|balanced
  */
 public final class SBoostConfig {
@@ -33,7 +38,12 @@ public final class SBoostConfig {
     public boolean pauseScreenOff = true;
     public boolean pauseLowBattery = true;
     public boolean zramResize = false;
+    public int zramSizeGb = 0;
     public boolean bgCleanup = false;
+    public boolean peakRefresh = true;
+    public int peakRefreshHz = 0;
+    public boolean bgAlert = true;
+    public boolean chargeBoost = false;
     /** package -> profile (performance|balanced), insertion ordered */
     public final LinkedHashMap<String, String> apps = new LinkedHashMap<>();
 
@@ -76,6 +86,27 @@ public final class SBoostConfig {
                 case "bg_cleanup":
                     c.bgCleanup = "1".equals(v);
                     break;
+                case "zram_size_gb":
+                    try {
+                        int gb = Integer.parseInt(v);
+                        if (ZramMath.isValidOption(gb)) c.zramSizeGb = gb;
+                    } catch (NumberFormatException ignored) {}
+                    break;
+                case "peak_refresh":
+                    c.peakRefresh = !"0".equals(v);
+                    break;
+                case "peak_refresh_hz":
+                    try {
+                        int hz = Integer.parseInt(v);
+                        if (hz >= 24 && hz <= 360) c.peakRefreshHz = hz;
+                    } catch (NumberFormatException ignored) {}
+                    break;
+                case "bg_alert":
+                    c.bgAlert = !"0".equals(v);
+                    break;
+                case "charge_boost":
+                    c.chargeBoost = "1".equals(v);
+                    break;
                 default:
                     if (k.startsWith("app.")) {
                         String pkg = k.substring(4);
@@ -97,7 +128,13 @@ public final class SBoostConfig {
         sb.append("pause_screen_off=").append(pauseScreenOff ? '1' : '0').append('\n');
         sb.append("pause_low_battery=").append(pauseLowBattery ? '1' : '0').append('\n');
         sb.append("zram_resize=").append(zramResize ? '1' : '0').append('\n');
+        sb.append("zram_size_gb=").append(
+                ZramMath.isValidOption(zramSizeGb) ? zramSizeGb : 0).append('\n');
         sb.append("bg_cleanup=").append(bgCleanup ? '1' : '0').append('\n');
+        sb.append("peak_refresh=").append(peakRefresh ? '1' : '0').append('\n');
+        sb.append("peak_refresh_hz=").append(peakRefreshHz).append('\n');
+        sb.append("bg_alert=").append(bgAlert ? '1' : '0').append('\n');
+        sb.append("charge_boost=").append(chargeBoost ? '1' : '0').append('\n');
         for (Map.Entry<String, String> e : apps.entrySet()) {
             if (isValidPackage(e.getKey())) {
                 sb.append("app.").append(e.getKey()).append('=')

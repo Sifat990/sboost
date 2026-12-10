@@ -24,10 +24,9 @@ import android.view.WindowManager;
 import android.widget.TextView;
 
 /**
- * Floating overlay pill: RAM usage + SoC temperature + current profile.
- * FPS is best-effort via root SurfaceFlinger latency parsing; on builds
- * where that returns nothing useful the FPS field is simply not shown
- * (documented in README).
+ * Floating overlay pill: FPS + RAM usage + SoC temperature + profile.
+ * FPS comes from FpsMeter (gfxinfo framestats of the foreground app,
+ * SurfaceFlinger latency fallback); when unavailable it shows "—".
  */
 public class OverlayService extends Service {
 
@@ -38,7 +37,8 @@ public class OverlayService extends Service {
 
     private volatile String tempText = "--°C";
     private volatile String modeText = "…";
-    private volatile String fpsText = null; // null = unavailable, hidden
+    private volatile String fpsText = "— FPS";
+    private volatile String foregroundPkg = "";
 
     @Override
     public IBinder onBind(Intent intent) { return null; }
@@ -158,7 +158,7 @@ public class OverlayService extends Service {
             sb.append("⚡ ").append(modeText)
               .append("  ·  ").append(Strings.get(OverlayService.this, "ram_label")).append(" ").append(usedMb).append('/').append(totalMb).append(" MB")
               .append("  ·  ").append(tempText);
-            if (fpsText != null) sb.append("  ·  ").append(fpsText);
+            sb.append("  ·  ").append(fpsText);
             pill.setText(sb.toString());
             handler.postDelayed(this, 1000);
         }
@@ -175,10 +175,11 @@ public class OverlayService extends Service {
                             + "echo ---TEMP---; "
                             + "for z in /sys/class/thermal/thermal_zone*; do "
                             + "echo \"$(cat $z/type 2>/dev/null) $(cat $z/temp 2>/dev/null)\"; done; "
-                            + "echo ---FPS---; "
-                            + "dumpsys SurfaceFlinger --latency 2>/dev/null | head -40";
+                            + "echo ---END---";
                     RootShell.Result r = RootShell.run(cmd, 8000);
                     if (r.ok()) parseRootOutput(r.output);
+                    int fps = FpsMeter.fetchBlocking(foregroundPkg);
+                    fpsText = (fps >= 0 ? fps : "—") + " FPS";
                 } catch (Exception ignored) {
                 }
                 try { Thread.sleep(3000); } catch (InterruptedException e) { return; }
@@ -187,11 +188,13 @@ public class OverlayService extends Service {
     };
 
     private void parseRootOutput(String out) {
-        String[] parts = out.split("---TEMP---|---FPS---");
+        String[] parts = out.split("---TEMP---|---END---");
         if (parts.length >= 1) {
             for (String line : parts[0].split("\n")) {
                 if (line.startsWith("current_profile=")) {
                     modeText = prettyProfile(this, line.substring(16).trim());
+                } else if (line.startsWith("foreground=")) {
+                    foregroundPkg = line.substring(11).trim();
                 }
             }
         }
@@ -213,38 +216,6 @@ public class OverlayService extends Service {
             }
             if (best >= 0) tempText = best + "°C";
         }
-        if (parts.length >= 3) {
-            fpsText = parseFps(parts[2]);
-        }
-    }
-
-    /** SurfaceFlinger latency rows: three ns timestamps per frame. */
-    private String parseFps(String block) {
-        long prev = -1;
-        double totalMs = 0;
-        int frames = 0;
-        for (String line : block.split("\n")) {
-            String[] f = line.trim().split("\\s+");
-            if (f.length < 3) continue;
-            try {
-                long present = Long.parseLong(f[1]);
-                if (present <= 0) continue;
-                if (prev > 0) {
-                    double ms = (present - prev) / 1_000_000.0;
-                    if (ms > 1 && ms < 200) {
-                        totalMs += ms;
-                        frames++;
-                    }
-                }
-                prev = present;
-            } catch (NumberFormatException ignored) {
-            }
-        }
-        if (frames >= 5 && totalMs > 0) {
-            int fps = (int) Math.round(1000.0 / (totalMs / frames));
-            if (fps >= 5 && fps <= 240) return fps + " FPS";
-        }
-        return null; // unavailable on this build - hidden, see README
     }
 
     static String prettyProfile(Context ctx, String p) {

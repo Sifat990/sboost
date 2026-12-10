@@ -18,7 +18,7 @@ Plus fixed **Balanced** and **Battery Saver** modes.
 ## Install
 
 1. KernelSU (or Magisk) app → **Modules** → **Install from storage** →
-   pick `SBoostAI_Module_v0.1.3.zip`.
+   pick `SBoostAI_Module_v0.1.4.zip`.
 2. **Reboot.** The **SBoost AI companion app installs automatically**
    (it is bundled inside the module zip) — no separate APK install.
    Open it and grant **root** when asked.
@@ -52,6 +52,34 @@ whatever the phone's system language is. Arabic and Urdu render
 right-to-left. Log output stays English (it is diagnostics). Translations
 are community-quality and not yet native-speaker reviewed — corrections
 are welcome.
+
+## Features (v0.1.4)
+
+- **FPS monitor** — live foreground-app FPS on the dashboard and in the
+  floating overlay (gfxinfo framestats; honest "—" when unavailable).
+- **Display** — supported refresh rates + current Hz; **peak
+  refresh-rate lock** (default ON) keeps the display at its maximum
+  rate for the smoothest scrolling (uses more battery; dashboard toggle).
+- **Overlay** — FPS / RAM / temperature / mode pill, on/off from the
+  dashboard or Settings, drag to move.
+- **Background tab** — background user apps with runtime + RAM,
+  force-stop with confirmation. **Background alert** (default ON)
+  notifies when an app runs in the background over 30 minutes.
+- **Charging** — live current / voltage / wattage, battery temperature,
+  charge %, estimated time to full, charger type where readable.
+  **Charging boost** (opt-in) cuts background drain while charging so
+  more charger power goes into the battery. Honest limit: charging
+  speed is set by your charger and phone hardware (**18W max on
+  Redmi A4 5G**) — no module can safely exceed it, and SBoost never
+  touches charging current limits or thermal charging protection.
+- **ZRAM size selector** — Stock / 2 / 3 / 4 / 6 GB with an auto
+  **Recommended** size from your RAM (4GB → 3GB) and a warning above
+  it. Applies after reboot, only when safe. ZRAM is compressed RAM,
+  not real extra RAM.
+- **About Author + Features** in Settings. SBoost AI is a **free
+  module** by Sifat — update/feature requests via Telegram:
+  [t.me/Sifat770](https://t.me/Sifat770) ·
+  [Warm Hub channel](https://t.me/warmhub_a45g).
 
 ## How per-app select works
 
@@ -97,12 +125,13 @@ Nothing runs until **~60 seconds after boot completes**, so SBoost
 never competes with the boot storm. v0.1.1 froze the test phone right
 after boot, so every aggressive tuning became opt-in or was removed:
 
-- **ZRAM resize: OFF by default.** Stock zram is left untouched.
-  Opt-in only (`zram_resize=1` or Dashboard → Advanced toggle):
-  resize toward 75% of RAM (max 3GB) with lz4 if offered, only when
-  swap in use is ≤64MB, `swapoff` under a 20s timeout, and every
-  failure path restores a working swap. Leave it off unless you know
-  you need it — it is the prime suspect in the v0.1.1 freeze.
+- **ZRAM: stock by default.** Pick a size in Dashboard → Advanced
+  (Stock / 2 / 3 / 4 / 6 GB, auto-Recommended from your RAM) and it
+  applies after the next reboot: lz4 if offered, only when swap in
+  use is ≤64MB, `swapoff` under a 20s timeout, overflow-safe target
+  math, and every failure path restores a working swap. Stock is the
+  safe choice — boot-time swapoff was the prime suspect in the
+  v0.1.1 freeze.
 - **VM**: `vm.swappiness=60` (stock-like; 80 in Always Performance),
   `vm.page-cluster=0`.
 - **LMKD / I/O scheduler**: untouched — stock vendor tuning wins.
@@ -122,8 +151,13 @@ master_mode=smart|always_performance|balanced|battery
 base_mode=balanced|battery|performance
 pause_screen_off=0|1
 pause_low_battery=0|1
-zram_resize=0|1        # opt-in, default 0
+zram_resize=0|1        # legacy opt-in, default 0
+zram_size_gb=0|2|3|4|6 # v0.1.4 selector, 0=stock, next reboot
 bg_cleanup=0|1         # opt-in, default 0
+peak_refresh=0|1       # default 1: lock display at peak Hz
+peak_refresh_hz=N      # max rate detected by the app
+bg_alert=0|1           # default 1: long-running background alert
+charge_boost=0|1       # opt-in: drain reduction while charging
 app.<package.name>=performance|balanced
 ```
 
@@ -142,10 +176,9 @@ normally.
 
 ## Honest limits
 
-- **v0.1.2 is a hotfix for the v0.1.1 post-boot freeze and is not yet
-  proven on-device.** Install, reboot, and watch the first minutes;
-  check the log (app → Settings → View log). If it freezes again,
-  disable the module + reboot and report the log.
+- **v0.1.4 is not yet proven on-device.** Install, reboot, and watch
+  the first minutes; check the log (app → Settings → View log). If it
+  freezes, disable the module + reboot and report the log.
 - ZRAM resize (opt-in) depends on the kernel (algorithm list, swapoff
   behaviour). If it can't resize safely, it won't — stock stays.
 - Always Performance uses more battery and the phone will still throttle
@@ -154,9 +187,11 @@ normally.
   entry-level phone. Render-time lag gets better (fewer kills, faster
   ramp), not zero.
 - App translations (12 languages) are not yet native-speaker reviewed.
-- Overlay FPS is best-effort via SurfaceFlinger latency parsing; on
-  builds where that returns nothing useful, the overlay shows
-  RAM/temperature/mode only.
+- FPS is measured from gfxinfo framestats (SurfaceFlinger fallback);
+  on builds where neither returns useful data it shows "—". Peak
+  refresh-rate lock depends on the ROM honouring the system settings.
+  Charging wattage/time-to-full depend on what the kernel exposes in
+  `/sys/class/power_supply` — missing nodes show "—".
 - The vendor power/thermal HAL may override some frequency writes; the
   module re-applies profiles on every mode/app change but does not fight
   the HAL continuously.

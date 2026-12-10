@@ -4,7 +4,7 @@
 
 ui_print " "
 ui_print "  ===================================="
-ui_print "        S B o o s t   A I   v0.1.2"
+ui_print "        S B o o s t   A I   v0.1.4"
 ui_print "     Smart performance for 4GB RAM"
 ui_print "  ===================================="
 ui_print " "
@@ -12,9 +12,12 @@ ui_print "  - Per-app boost: select apps, get"
 ui_print "    Performance only where you want it"
 ui_print "  - Always Performance mode with"
 ui_print "    thermal + battery safety guards"
-ui_print "  - v0.1.2 SAFE DEFAULTS: no ZRAM"
-ui_print "    resize, no kill-all, 60s boot"
-ui_print "    delay, safe-mode watchdog"
+ui_print "  - FPS monitor, peak refresh-rate"
+ui_print "    lock, background app alerts,"
+ui_print "    ZRAM size selector (safe)"
+ui_print "  - SAFE DEFAULTS: stock ZRAM unless"
+ui_print "    you pick a size, 60s boot delay,"
+ui_print "    safe-mode watchdog"
 ui_print "  - Thermal protection is NEVER"
 ui_print "    disabled. Fully reversible:"
 ui_print "    disable the module + reboot."
@@ -30,7 +33,12 @@ base_mode=balanced
 pause_screen_off=1
 pause_low_battery=1
 zram_resize=0
+zram_size_gb=0
 bg_cleanup=0
+peak_refresh=1
+peak_refresh_hz=0
+bg_alert=1
+charge_boost=0
 app.ai.antigem=performance
 EOF
     ui_print "  Default config created (AntiGem pre-selected)."
@@ -39,6 +47,11 @@ else
     # migrate: add v0.1.2 opt-in keys (default OFF) if missing
     grep -q '^zram_resize=' /data/adb/sboost/config.conf || echo "zram_resize=0" >> /data/adb/sboost/config.conf
     grep -q '^bg_cleanup=' /data/adb/sboost/config.conf || echo "bg_cleanup=0" >> /data/adb/sboost/config.conf
+    grep -q '^zram_size_gb=' /data/adb/sboost/config.conf || echo "zram_size_gb=0" >> /data/adb/sboost/config.conf
+    grep -q '^peak_refresh=' /data/adb/sboost/config.conf || echo "peak_refresh=1" >> /data/adb/sboost/config.conf
+    grep -q '^peak_refresh_hz=' /data/adb/sboost/config.conf || echo "peak_refresh_hz=0" >> /data/adb/sboost/config.conf
+    grep -q '^bg_alert=' /data/adb/sboost/config.conf || echo "bg_alert=1" >> /data/adb/sboost/config.conf
+    grep -q '^charge_boost=' /data/adb/sboost/config.conf || echo "charge_boost=0" >> /data/adb/sboost/config.conf
 fi
 # fresh boot-stability flags for the new version (safe_mode is kept)
 rm -f /data/adb/sboost/boot_pending /data/adb/sboost/boot_ok

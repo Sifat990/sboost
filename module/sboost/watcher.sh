@@ -51,7 +51,7 @@ while true; do
     if [ "$_mt" != "$_cfg_mtime" ]; then
         _cfg_mtime="$_mt"
         sb_load_config
-        sb_log "watcher: config loaded master_mode=$CFG_MASTER_MODE base_mode=$CFG_BASE_MODE zram_resize=$CFG_ZRAM_RESIZE bg_cleanup=$CFG_BG_CLEANUP"
+        sb_log "watcher: config loaded master_mode=$CFG_MASTER_MODE base_mode=$CFG_BASE_MODE zram_size_gb=$CFG_ZRAM_SIZE_GB bg_cleanup=$CFG_BG_CLEANUP peak_refresh=$CFG_PEAK_REFRESH/${CFG_PEAK_REFRESH_HZ}Hz"
         _applied=""
     fi
 
@@ -97,6 +97,15 @@ while true; do
                 ;;
         esac
 
+        # charging boost (opt-in): while charging, cut background
+        # drain with the Battery profile so more charger power goes
+        # into the battery. Drain reduction only - charging current
+        # limits and thermal charging protection are never touched.
+        if [ "$CFG_CHARGE_BOOST" = "1" ] && [ "$(sb_is_charging)" = "1" ]; then
+            _desired="battery"
+            _guard="charging_boost"
+        fi
+
         if [ "$_desired" = "performance" ]; then
             sb_thermal_guard >/dev/null
             if [ "$SB_THERMAL_RESULT" = "1" ]; then
@@ -111,6 +120,12 @@ while true; do
         sb_apply_profile "$_desired"
         _applied="$_desired"
         sb_write_state "$_desired" "$CFG_MASTER_MODE" "$_guard" "$_fg"
+    fi
+
+    # peak refresh-rate lock: re-apply about once a minute in case
+    # the ROM reset it (cheap settings read, writes only on mismatch)
+    if [ $(( _loops % 20 )) -eq 0 ] && ! sb_safe_mode_active; then
+        sb_apply_peak_refresh
     fi
 
     sleep 3

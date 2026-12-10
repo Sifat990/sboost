@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.sifat.sboost"
-    android:versionCode="4"
-    android:versionName="0.1.3">
+    android:versionCode="5"
+    android:versionName="0.1.4">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34" />
     <!-- INTERNET is used ONLY by the update checker (version.json on
          Sifat's own GitHub repo Sifat990/sboost, via jsDelivr/raw/API).
@@ -39,6 +39,11 @@
             android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Floating performance overlay showing RAM, temperature and current boost mode while the user works in other apps." />
+        </service>
+        <service android:name=".BgAlertService" android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Monitors for user apps running in the background over 30 minutes and notifies the user, at the user's request." />
         </service>
     </application>
 </manifest>

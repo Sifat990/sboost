@@ -1,9 +1,9 @@
 #!/system/bin/sh
 # SBoost AI - one-time boot tunings (background, ~60s after boot)
-# v0.1.2 SAFE DEFAULTS after the v0.1.1 post-boot freeze:
-#  - ZRAM resize is OPT-IN (zram_resize=1) and OFF by default. swapoff
-#    during/just after boot forces every compressed page back into RAM
-#    on a 4GB phone - the prime freeze suspect. Stock zram stays.
+# v0.1.2 SAFE DEFAULTS after the v0.1.1 post-boot freeze (kept in v0.1.4):
+#  - ZRAM resize only when a size is selected in the app (default stock).
+#    swapoff during/just after boot forces every compressed page back
+#    into RAM on a 4GB phone - the prime freeze suspect.
 #  - vm.swappiness=60 (stock-like), 80 only in Always Performance.
 #  - No LMKD prop overrides, no I/O scheduler changes (stock wins).
 #  - Safe mode skips everything here.
@@ -28,14 +28,40 @@ sb_tune_vm() {
         && sb_log "vm.page-cluster=0"
 }
 
-# OPT-IN ONLY. Extra guards vs v0.1.x: swap in use must be tiny
-# (<=64MB), swapoff runs under a 20s timeout, every failure path
-# restores a working swap, target capped at 75% of RAM / 3GB.
+# ZRAM size selector (v0.1.4): zram_size_gb=2|3|4|6 chosen in the app,
+# 0 = stock untouched. Legacy zram_resize=1 (no size) = 75% RAM cap 3GB.
+# Applies here, ~60s after boot, ONLY when swap in use is tiny (<=64MB),
+# swapoff under a 20s timeout, every failure restores working swap.
+# Target math in MB via awk - never 32-bit shell arithmetic (v0.1.1
+# freeze: negative target from overflow). Any invalid target aborts.
 sb_tune_zram() {
-    if [ "$CFG_ZRAM_RESIZE" != "1" ]; then
-        sb_log "zram: resize off by default (opt-in zram_resize=1), stock zram untouched"
+    _target_mb=0
+    case "$CFG_ZRAM_SIZE_GB" in
+        2|3|4|6) _target_mb=$(( CFG_ZRAM_SIZE_GB * 1024 )) ;;
+        *)
+            if [ "$CFG_ZRAM_RESIZE" = "1" ]; then
+                _ram_kb=$(sb_total_ram_kb)
+                case "$_ram_kb" in ''|*[!0-9]*) _ram_kb=4000000 ;; esac
+                _target_mb=$(( _ram_kb / 1024 * 75 / 100 ))
+                [ "$_target_mb" -gt 3072 ] && _target_mb=3072
+            fi
+            ;;
+    esac
+    if [ "$_target_mb" -le 0 ]; then
+        sb_log "zram: stock size kept (zram_size_gb=$CFG_ZRAM_SIZE_GB), zram untouched"
         return 0
     fi
+    _target=$(sb_zram_target_bytes "$CFG_ZRAM_SIZE_GB")
+    if [ -z "$_target" ]; then
+        # legacy path: bytes from MB via awk
+        _target=$(awk -v mb="$_target_mb" 'BEGIN { b = mb * 1048576;
+            if (b > 0 && b <= 17179869184) printf "%.0f", b }' 2>/dev/null)
+    fi
+    case "$_target" in ''|*[!0-9]*)
+        sb_log "zram: invalid target computed, aborting resize (stock kept)"
+        return 0 ;;
+    esac
+
     _dev=""
     for _d in /dev/block/zram0 /dev/zram0; do
         [ -b "$_d" ] && _dev="$_d" && break
@@ -44,24 +70,21 @@ sb_tune_zram() {
     _sys="/sys/block/zram0"
     [ -d "$_sys" ] || { sb_log "zram: $_sys missing, skipping"; return 0; }
 
-    _ram_kb=$(sb_total_ram_kb)
-    case "$_ram_kb" in ''|*[!0-9]*) _ram_kb=4000000 ;; esac
-    _target=$(( _ram_kb * 1024 * 75 / 100 ))
-    _cap=3221225472
-    [ "$_target" -gt "$_cap" ] && _target="$_cap"
-
     _cur=$(cat "$_sys/disksize" 2>/dev/null)
     case "$_cur" in ''|*[!0-9]*) _cur=0 ;; esac
-    sb_log "zram: current disksize=$_cur target=$_target (opt-in resize)"
-    if [ "$_cur" -ge $(( _target * 90 / 100 )) ]; then
-        sb_log "zram: size already OK, leaving as-is"
+    _cur_mb=$(sb_bytes_to_mb "$_cur")
+    sb_log "zram: current=${_cur_mb}MB target=${_target_mb}MB (selected ${CFG_ZRAM_SIZE_GB}GB)"
+    _diff=$(( _target_mb - _cur_mb ))
+    [ "$_diff" -lt 0 ] && _diff=$(( -_diff ))
+    if [ "$_diff" -le 64 ]; then
+        sb_log "zram: size already as selected, leaving as-is"
         return 0
     fi
 
     _used=$(cut -d' ' -f1 "$_sys/mm_stat" 2>/dev/null)
     case "$_used" in ''|*[!0-9]*) _used=0 ;; esac
     if [ "$_used" -gt 67108864 ]; then
-        sb_log "zram: $_used bytes in use (>64MB), too much to resize safely - skipping"
+        sb_log "zram: $_used bytes in use (>64MB), too much to resize safely - skipping this boot"
         return 0
     fi
 
@@ -69,7 +92,7 @@ sb_tune_zram() {
     _algo=""
     case " $_algos " in *" lz4 "*) _algo="lz4" ;; esac
 
-    sb_log "zram: resizing (algo=${_algo:-keep})"
+    sb_log "zram: resizing to ${_target_mb}MB (algo=${_algo:-keep})"
     if command -v timeout >/dev/null 2>&1; then
         timeout 20 swapoff "$_dev" 2>/dev/null
     else

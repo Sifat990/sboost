@@ -1,5 +1,35 @@
 # SBoost AI Changelog
 
+## v0.1.4 (2026-12-10) — FPS, display, background, charging, ZRAM selector
+- **FPS monitor**: live foreground-app FPS on the dashboard and in the
+  floating overlay (gfxinfo framestats, SurfaceFlinger fallback, honest
+  "—" when unavailable).
+- **Display info + peak refresh-rate lock** (default ON): supported
+  rates and current Hz on the dashboard; display locked at its maximum
+  rate via system settings, watcher re-applies if the ROM resets it.
+  Uses more battery — toggle on the dashboard.
+- **Background tab**: running background user apps with runtime + RAM,
+  tap to force-stop (confirm dialog, never system apps).
+- **Background alert** (default ON): notification when a user app runs
+  in the background over 30 minutes (boost-selected apps exempt).
+- **Charging section**: live current/voltage/wattage, battery temp,
+  charge %, estimated time to full, charger type where readable.
+  **Charging boost** (opt-in) cuts background drain while charging so
+  more charger power reaches the battery. Honest limit: charging speed
+  is set by charger + hardware (18W max on Redmi A4 5G); no module can
+  safely exceed it. Charging current limits and thermal charging
+  protection are never touched.
+- **ZRAM size selector**: Stock / 2 / 3 / 4 / 6 GB with an auto
+  **Recommended** badge from device RAM (4GB → 3GB), warning above
+  recommended, applies after reboot only when swap in use is tiny.
+  Target math is overflow-safe (the v0.1.1 negative-target bug class
+  is unit-tested). ZRAM is compressed RAM, not real extra RAM.
+- **About Author** (Settings): free module, Telegram links
+  (t.me/Sifat770, t.me/warmhub_a45g) + full **Features** list.
+- All new strings in 12 languages (149 keys). Module safe defaults
+  from v0.1.2 unchanged. App 0.1.4 (versionCode 5).
+  **Not yet device-tested — Sifat's phone decides.**
+
 ## v0.1.3 (2026-12-10) — language selector, 12 languages
 - **Settings → Language**: the whole companion-app UI now switches
   between 12 languages — English (default), বাংলা, हिन्दी, اردو,
