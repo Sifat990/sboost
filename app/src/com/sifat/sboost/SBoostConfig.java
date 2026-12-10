@@ -1,0 +1,122 @@
+package com.sifat.sboost;
+
+import android.util.Base64;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.regex.Pattern;
+
+/**
+ * Model + persistence for /data/adb/sboost/config.conf
+ * Format is shared with the module watcher (common.sh) - keep in sync:
+ *   master_mode=smart|always_performance|balanced|battery
+ *   base_mode=balanced|battery|performance
+ *   pause_screen_off=0|1
+ *   pause_low_battery=0|1
+ *   app.<package.name>=performance|balanced
+ */
+public final class SBoostConfig {
+
+    public static final String CONFIG_PATH = "/data/adb/sboost/config.conf";
+    public static final String STATE_PATH = "/data/adb/sboost/state.conf";
+    public static final String LOG_PATH = "/data/adb/sboost/sboost.log";
+    public static final String MODULE_DIR = "/data/adb/modules/sboost";
+
+    private static final Pattern PKG_PATTERN =
+            Pattern.compile("^[a-zA-Z][a-zA-Z0-9_]*(\\.[a-zA-Z][a-zA-Z0-9_]*)+$");
+
+    public String masterMode = "smart";
+    public String baseMode = "balanced";
+    public boolean pauseScreenOff = true;
+    public boolean pauseLowBattery = true;
+    /** package -> profile (performance|balanced), insertion ordered */
+    public final LinkedHashMap<String, String> apps = new LinkedHashMap<>();
+
+    public static boolean isValidPackage(String pkg) {
+        return pkg != null && PKG_PATTERN.matcher(pkg).matches();
+    }
+
+    public static SBoostConfig parse(String text) {
+        SBoostConfig c = new SBoostConfig();
+        if (text == null) return c;
+        for (String raw : text.split("\n")) {
+            String line = raw.trim();
+            if (line.isEmpty() || line.startsWith("#")) continue;
+            int eq = line.indexOf('=');
+            if (eq <= 0) continue;
+            String k = line.substring(0, eq).trim();
+            String v = line.substring(eq + 1).trim();
+            switch (k) {
+                case "master_mode":
+                    if (v.equals("smart") || v.equals("always_performance")
+                            || v.equals("balanced") || v.equals("battery")) {
+                        c.masterMode = v;
+                    }
+                    break;
+                case "base_mode":
+                    if (v.equals("balanced") || v.equals("battery")
+                            || v.equals("performance")) {
+                        c.baseMode = v;
+                    }
+                    break;
+                case "pause_screen_off":
+                    c.pauseScreenOff = !"0".equals(v);
+                    break;
+                case "pause_low_battery":
+                    c.pauseLowBattery = !"0".equals(v);
+                    break;
+                default:
+                    if (k.startsWith("app.")) {
+                        String pkg = k.substring(4);
+                        if (isValidPackage(pkg)
+                                && (v.equals("performance") || v.equals("balanced"))) {
+                            c.apps.put(pkg, v);
+                        }
+                    }
+            }
+        }
+        return c;
+    }
+
+    public String serialize() {
+        StringBuilder sb = new StringBuilder();
+        sb.append("# SBoost AI config - edited by the SBoost AI app, safe to edit by hand\n");
+        sb.append("master_mode=").append(masterMode).append('\n');
+        sb.append("base_mode=").append(baseMode).append('\n');
+        sb.append("pause_screen_off=").append(pauseScreenOff ? '1' : '0').append('\n');
+        sb.append("pause_low_battery=").append(pauseLowBattery ? '1' : '0').append('\n');
+        for (Map.Entry<String, String> e : apps.entrySet()) {
+            if (isValidPackage(e.getKey())) {
+                sb.append("app.").append(e.getKey()).append('=')
+                        .append(e.getValue()).append('\n');
+            }
+        }
+        return sb.toString();
+    }
+
+    /** Blocking load via su. Call from a background thread. */
+    public static SBoostConfig loadBlocking() {
+        RootShell.Result r = RootShell.run("cat " + CONFIG_PATH + " 2>/dev/null");
+        if (r.ok() && r.output.contains("master_mode=")) {
+            return parse(r.output);
+        }
+        SBoostConfig c = new SBoostConfig();
+        c.apps.put("ai.antigem", "performance");
+        return c;
+    }
+
+    /**
+     * Blocking save via su. Content travels base64-encoded so no shell
+     * quoting/injection is possible. Call from a background thread.
+     */
+    public boolean saveBlocking() {
+        String b64 = Base64.encodeToString(
+                serialize().getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                Base64.NO_WRAP);
+        String cmd = "mkdir -p /data/adb/sboost && echo " + b64
+                + " | base64 -d > " + CONFIG_PATH
+                + " && chmod 644 " + CONFIG_PATH + " && echo SAVED";
+        RootShell.Result r = RootShell.run(cmd);
+        return r.ok() && r.output.contains("SAVED");
+    }
+}
