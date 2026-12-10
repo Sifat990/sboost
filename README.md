@@ -53,7 +53,7 @@ right-to-left. Log output stays English (it is diagnostics). Translations
 are community-quality and not yet native-speaker reviewed — corrections
 are welcome.
 
-## Features (v0.1.7)
+## Features (v0.1.8)
 
 - **Game Mode** — add your games (Dashboard → Game Mode; suggested
   games first). Entering a listed game forces Performance + peak

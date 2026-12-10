@@ -124,4 +124,19 @@ chk "boot restore clears overlay flag" "$([ -f "$SBOOST_DATA/.game_overlay_start
 chk "boot restore inactive" "$SB_GAME_ACTIVE" "0"
 exit $fail
 ' 
+echo "--- blank-dashboard regression (v0.1.8 hotfix) ---"
+# Root cause was ShineView (MATCH_PARENT in a WRAP_CONTENT FrameLayout)
+# measuring full-screen and pushing content+nav off-screen. It must
+# keep its 0x0 onMeasure, and showTab must keep its visibility safety.
+grep -A2 "class ShineView" app/src/com/sifat/sboost/FxViews.java >/dev/null
+awk '/class ShineView/,/^    }$/' app/src/com/sifat/sboost/FxViews.java \
+  | grep -q "setMeasuredDimension(0, 0)" \
+  || { echo "FAIL ShineView must measure 0x0 (blank dashboard regression)"; exit 1; }
+echo "ok ShineView measures 0x0"
+grep -q "forceContentVisible" app/src/com/sifat/sboost/MainActivity.java \
+  || { echo "FAIL showTab visibility safety missing"; exit 1; }
+echo "ok tab visibility safety present"
+grep -q "tab build failed" app/src/com/sifat/sboost/MainActivity.java \
+  || { echo "FAIL tab build fallback missing"; exit 1; }
+echo "ok tab build fallback present"
 echo "ALL TESTS PASS"

@@ -356,6 +356,18 @@ public final class FxViews {
             setClickable(false);
         }
 
+        // HOTFIX v0.1.8: this overlay sits in a WRAP_CONTENT FrameLayout
+        // with MATCH_PARENT layout params. A plain View measured with a
+        // MATCH_PARENT spec reports the FULL parent size, so the hero
+        // frame inflated to screen height and pushed the scroll content
+        // and bottom navigation off-screen (blank dashboard on device).
+        // Measure as 0x0 so the hero card alone decides the frame size;
+        // FrameLayout still stretches MATCH_PARENT children to the frame
+        // bounds at layout time, so the shine covers the hero exactly.
+        @Override protected void onMeasure(int widthSpec, int heightSpec) {
+            setMeasuredDimension(0, 0);
+        }
+
         @Override protected void onAttachedToWindow() {
             super.onAttachedToWindow();
             if (anim == null) {

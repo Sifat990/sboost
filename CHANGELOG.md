@@ -1,5 +1,19 @@
 # SBoost AI Changelog
 
+## v0.1.8 (2026-12-10) — HOTFIX: blank dashboard
+- **Fixed**: on device, v0.1.7 showed only the hero header — everything
+  below was blank and the bottom navigation was missing. Root cause:
+  the hero shine overlay (`ShineView`, MATCH_PARENT inside a
+  WRAP_CONTENT FrameLayout) measured itself at full parent size, so the
+  hero frame inflated to screen height and pushed the scroll content
+  and bottom nav off-screen. The shine now measures 0x0 (FrameLayout
+  still stretches it over the hero at layout time).
+- **Hardening**: tab content is visible by default; entrance animation
+  is enhancement-only with guaranteed end state + 1s safety restore;
+  tab building is guarded — a build failure logs and shows a fallback
+  card instead of a blank screen. Regression checks added to tests.
+- Everything else unchanged from v0.1.7. App 0.1.8 (versionCode 9).
+
 ## v0.1.7 (2026-12-10) — Game Mode + FPS fix + device info + extreme UI
 - **Game Mode**: add games manually (suggested games first); entering a
   listed game forces Performance + peak refresh rate, blocks heads-up

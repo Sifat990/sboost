@@ -430,22 +430,66 @@ public class MainActivity extends Activity {
             content.addView(text(s("loading"), 14, MUTED, false));
             return;
         }
-        if (idx == 0) buildDashboard();
-        else if (idx == 1) buildAppsTab();
-        else if (idx == 2) buildBackgroundTab();
-        else buildSettingsTab();
-        // motion: fade/slide in, cards stagger
+        try {
+            if (idx == 0) buildDashboard();
+            else if (idx == 1) buildAppsTab();
+            else if (idx == 2) buildBackgroundTab();
+            else buildSettingsTab();
+        } catch (Throwable t) {
+            // Never leave a blank screen: log and show a simple fallback.
+            android.util.Log.e("SBoost", "tab build failed idx=" + idx, t);
+            content.removeAllViews();
+            content.setAlpha(1f);
+            content.setTranslationY(0f);
+            LinearLayout warn = card();
+            warn.addView(text(s("loading"), 15, ACCENT, true));
+            warn.addView(text(String.valueOf(t), 12, MUTED, false));
+            content.addView(warn);
+            return;
+        }
+        // motion: fade/slide in, cards stagger. Reliability first
+        // (hotfix v0.1.8): content is visible by default; animation is
+        // pure enhancement with a guaranteed end state, and a safety
+        // restore forces alpha/translation back even if an animator is
+        // cancelled, disabled, or never runs.
+        content.setAlpha(1f);
+        content.setTranslationY(0f);
+        if (!ValueAnimator.areAnimatorsEnabled()) return;
         content.setAlpha(0f);
         content.setTranslationY(dp(14));
         content.animate().alpha(1f).translationY(0f)
-                .setDuration(280).start();
+                .setDuration(280)
+                .withEndAction(new Runnable() {
+                    @Override public void run() { forceContentVisible(); }
+                }).start();
         int n = Math.min(content.getChildCount(), 14);
         for (int i = 0; i < n; i++) {
-            View child = content.getChildAt(i);
+            final View child = content.getChildAt(i);
             child.setAlpha(0f);
             child.setTranslationY(dp(18));
             child.animate().alpha(1f).translationY(0f)
-                    .setStartDelay(i * 45L).setDuration(340).start();
+                    .setStartDelay(i * 45L).setDuration(340)
+                    .withEndAction(new Runnable() {
+                        @Override public void run() {
+                            child.setAlpha(1f);
+                            child.setTranslationY(0f);
+                        }
+                    }).start();
+        }
+        ui.postDelayed(new Runnable() {
+            @Override public void run() { forceContentVisible(); }
+        }, 1000);
+    }
+
+    /** Safety net: tab content must never stay invisible. */
+    private void forceContentVisible() {
+        if (content == null) return;
+        content.setAlpha(1f);
+        content.setTranslationY(0f);
+        for (int i = 0; i < content.getChildCount(); i++) {
+            View child = content.getChildAt(i);
+            child.setAlpha(1f);
+            child.setTranslationY(0f);
         }
     }
 
