@@ -220,6 +220,65 @@ public class TestMain {
         eq(DeviceInfo.percent(50,200),25,"percent");
         eq(DeviceInfo.formatGb(1073741824L),"1.00 GB","format gb");
 
+
+        // ---- v0.1.9 FPS plausibility + smoothing
+        isTrue(!FpsMeter.isPlausible(0,true),"fps 0 rejected in game");
+        isTrue(!FpsMeter.isPlausible(1,true),"fps 1 rejected in game");
+        isTrue(FpsMeter.isPlausible(60,true),"fps 60 ok in game");
+        isTrue(FpsMeter.isPlausible(0,false),"fps 0 static ok");
+        isTrue(!FpsMeter.isPlausible(-1,false),"fps -1 rejected");
+        eq(FpsMeter.rollingAverage(Arrays.asList(60,62,58)),60,"fps rolling avg");
+        eq(FpsMeter.rollingAverage(Collections.emptyList()),-1,"fps rolling empty");
+
+        // ---- v0.1.9 network speed
+        eq(DeviceInfo.formatSpeed(512),"512 B/s","speed B");
+        eq(DeviceInfo.formatSpeed(340*1024),"340 KB/s","speed KB");
+        eq(DeviceInfo.formatSpeed(2516582),"2.4 MB/s","speed MB");
+        eq(DeviceInfo.speedBytesPerSec(1000,3000,1000),2000L,"speed delta");
+        eq(DeviceInfo.speedBytesPerSec(3000,1000,1000),-1L,"speed reset");
+        eq(DeviceInfo.speedBytesPerSec(0,1000,50),-1L,"speed dt too small");
+
+        // ---- v0.1.9 config ram boost + fps lock
+        SBoostConfig c19=SBoostConfig.parse(
+            "ram_boost_auto=1\nram_boost_interval_min=15\n"
+            +"fps_lock=1\nfps_lock_hz=90\n");
+        eq(c19.ramBoostAuto,true,"cfg ram auto");
+        eq(c19.ramBoostIntervalMin,15,"cfg ram interval");
+        eq(c19.fpsLock,true,"cfg fps lock");
+        eq(c19.fpsLockHz,90,"cfg fps lock hz");
+        eq(SBoostConfig.parse(c19.serialize()).fpsLockHz,90,"cfg fps lock roundtrip");
+        eq(SBoostConfig.parse("ram_boost_interval_min=7\n").ramBoostIntervalMin,10,"cfg bad interval");
+        eq(new SBoostConfig().ramBoostAuto,false,"cfg ram auto default off");
+        eq(new SBoostConfig().fpsLock,false,"cfg fps lock default off");
+
+        // ---- v0.1.9 ROM detection
+        Map<String,String> mist=new HashMap<>();
+        mist.put("ro.build.display.id","MistOS-5.2-warm");
+        eq(RomInfo.detect(mist).name,"MistOS","rom mistos display id");
+        Map<String,String> lin=new HashMap<>();
+        lin.put("ro.lineage.version","22.2-20260101");
+        eq(RomInfo.detect(lin).name,"LineageOS","rom lineage");
+        eq(RomInfo.detect(lin).version,"22.2","rom lineage version");
+        Map<String,String> evo=new HashMap<>();
+        evo.put("ro.evolution.version","10.3");
+        eq(RomInfo.detect(evo).name,"Evolution X","rom evolution");
+        Map<String,String> stock=new HashMap<>();
+        stock.put("ro.build.version.release","15");
+        eq(RomInfo.detect(stock).display(),"Android 15","rom fallback android");
+        Map<String,String> props=RomInfo.parseGetprop(
+            "[ro.modversion]: [crDroid-11.0]\n[junk line]\n");
+        eq(RomInfo.detect(props).name,"crDroid","rom getprop parse");
+
+        // ---- v0.1.9 protected system apps
+        isTrue(SystemApps.isProtected("com.android.systemui","",""),"protected systemui");
+        isTrue(SystemApps.isProtected("com.android.settings","",""),"protected settings");
+        isTrue(SystemApps.isProtected("com.google.android.gms","",""),"protected gms");
+        isTrue(SystemApps.isProtected("com.sifat.sboost","",""),"protected sboost");
+        isTrue(SystemApps.isProtected("com.example.launcher","com.example.launcher",""),"protected launcher");
+        isTrue(SystemApps.isProtected("com.example.kb","","com.example.kb"),"protected ime");
+        isTrue(!SystemApps.isProtected("com.example.bloat","",""),"bloat not protected");
+        eq(SystemApps.exportFileName("My App!","com.x.y"),"My_App__com.x.y.apk","export filename");
+
         System.out.println("TESTS: "+pass+" pass, "+fail+" fail");
         if(fail>0) System.exit(1);
     }

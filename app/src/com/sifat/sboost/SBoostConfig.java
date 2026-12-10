@@ -28,6 +28,10 @@ import java.util.regex.Pattern;
  *   game_heads_up=0|1 (v0.1.7, default 1: block heads-up in games)
  *   game_overlay=0|1 (v0.1.7, default 1: auto-show overlay in games)
  *   game.<package.name>=1 (Game Mode game list)
+ *   ram_boost_auto=0|1 (v0.1.9, default 0: periodic RAM Boost)
+ *   ram_boost_interval_min=5|10|15|30 (v0.1.9, default 10)
+ *   fps_lock=0|1 (v0.1.9, default 0: refresh+performance held)
+ *   fps_lock_hz=N (v0.1.9, chosen refresh rate for FPS Lock)
  *   app.<package.name>=performance|balanced
  */
 public final class SBoostConfig {
@@ -58,6 +62,10 @@ public final class SBoostConfig {
     public boolean gameMode = true;
     public boolean gameHeadsUp = true;
     public boolean gameOverlay = true;
+    public boolean ramBoostAuto = false;
+    public int ramBoostIntervalMin = 10;
+    public boolean fpsLock = false;
+    public int fpsLockHz = 0;
     /** packages that trigger Game Mode */
     public final java.util.LinkedHashSet<String> games = new java.util.LinkedHashSet<>();
     /** package -> keep|low|block while charging */
@@ -140,6 +148,26 @@ public final class SBoostConfig {
                 case "game_overlay":
                     c.gameOverlay = !"0".equals(v);
                     break;
+                case "ram_boost_auto":
+                    c.ramBoostAuto = "1".equals(v);
+                    break;
+                case "ram_boost_interval_min":
+                    try {
+                        int m = Integer.parseInt(v);
+                        if (m == 5 || m == 10 || m == 15 || m == 30) {
+                            c.ramBoostIntervalMin = m;
+                        }
+                    } catch (NumberFormatException ignored) {}
+                    break;
+                case "fps_lock":
+                    c.fpsLock = "1".equals(v);
+                    break;
+                case "fps_lock_hz":
+                    try {
+                        int hz = Integer.parseInt(v);
+                        if (hz >= 24 && hz <= 360) c.fpsLockHz = hz;
+                    } catch (NumberFormatException ignored) {}
+                    break;
                 case "charge_limit":
                     try {
                         int lim = Integer.parseInt(v);
@@ -193,6 +221,10 @@ public final class SBoostConfig {
         sb.append("game_mode=").append(gameMode ? '1' : '0').append('\n');
         sb.append("game_heads_up=").append(gameHeadsUp ? '1' : '0').append('\n');
         sb.append("game_overlay=").append(gameOverlay ? '1' : '0').append('\n');
+        sb.append("ram_boost_auto=").append(ramBoostAuto ? '1' : '0').append('\n');
+        sb.append("ram_boost_interval_min=").append(ramBoostIntervalMin).append('\n');
+        sb.append("fps_lock=").append(fpsLock ? '1' : '0').append('\n');
+        sb.append("fps_lock_hz=").append(fpsLockHz).append('\n');
         for (String pkg : games) {
             if (isValidPackage(pkg)) {
                 sb.append("game.").append(pkg).append("=1\n");

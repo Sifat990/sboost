@@ -22,6 +22,8 @@ import android.net.NetworkCapabilities;
 import android.net.Uri;
 import android.net.wifi.WifiInfo;
 import android.net.wifi.WifiManager;
+import android.net.TrafficStats;
+import android.view.Choreographer;
 import android.os.Environment;
 import android.os.StatFs;
 import android.telephony.TelephonyManager;
@@ -123,25 +125,48 @@ public class MainActivity extends Activity {
     private String lastFpsSourceLogged = "";
 
     private LinearLayout content;
-    private TextView[] tabViews = new TextView[4];
+    private TextView[] tabViews = new TextView[5];
     private int currentTab = 0;
     private TextView headerStatus;
     private final TextView[] statusChips = new TextView[3];
-    private final ImageView[] tabIcons = new ImageView[4];
-    private final LinearLayout[] tabCells = new LinearLayout[4];
+    private final ImageView[] tabIcons = new ImageView[5];
+    private final LinearLayout[] tabCells = new LinearLayout[5];
+    private TextView romBadgeInitial;
+    private TextView romBadgeName;
+    private RomInfo.Rom romInfo;
+    private volatile long choreoFrames = 0;
+    private long choreoLastCount = 0;
+    private long choreoLastAtMs = 0;
+    private boolean choreoRunning = false;
+    private final Choreographer.FrameCallback choreoCallback =
+            new Choreographer.FrameCallback() {
+        @Override public void doFrame(long frameTimeNanos) {
+            choreoFrames++;
+            if (choreoRunning) {
+                Choreographer.getInstance().postFrameCallback(this);
+            }
+        }
+    };
+    private long netLastRx = -1;
+    private long netLastTx = -1;
+    private long netLastAtMs = 0;
+    private String netSpeedText = "";
     private LinearLayout updateBanner;
 
     private final Runnable dashboardTicker = new Runnable() {
         @Override public void run() {
             if (currentTab == 0) refreshStatus(false);
-            if (currentTab == 2) refreshBackgroundList();
+            if (currentTab == 3) refreshBackgroundList();
             ui.postDelayed(this, 2000);
         }
     };
 
     private final Runnable fpsTicker = new Runnable() {
         @Override public void run() {
-            if (currentTab == 0 && configLoaded) refreshFps();
+            if (currentTab == 0 && configLoaded) {
+                refreshFps();
+                updateInfoDynamic();
+            }
             ui.postDelayed(this, 1000);
         }
     };
@@ -163,6 +188,10 @@ public class MainActivity extends Activity {
         ui.removeCallbacks(fpsTicker);
         ui.postDelayed(fpsTicker, 1000);
         if (configLoaded) refreshStatus(false);
+        choreoRunning = true;
+        choreoLastCount = choreoFrames;
+        choreoLastAtMs = System.currentTimeMillis();
+        Choreographer.getInstance().postFrameCallback(choreoCallback);
     }
 
     @Override
@@ -170,6 +199,8 @@ public class MainActivity extends Activity {
         super.onPause();
         ui.removeCallbacks(dashboardTicker);
         ui.removeCallbacks(fpsTicker);
+        choreoRunning = false;
+        Choreographer.getInstance().removeFrameCallback(choreoCallback);
     }
 
     // ------------------------------------------------------------ shell UI
@@ -284,9 +315,8 @@ public class MainActivity extends Activity {
         LinearLayout heroTop = new LinearLayout(this);
         heroTop.setOrientation(LinearLayout.HORIZONTAL);
         heroTop.setGravity(Gravity.CENTER_VERTICAL);
-        ImageView bolt = new ImageView(this);
-        bolt.setImageResource(R.drawable.ic_bolt);
-        bolt.setColorFilter(ACCENT);
+        FxViews.AnimatedIcon bolt =
+                new FxViews.AnimatedIcon(this, "bolt");
         GradientDrawable badge = new GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
                 new int[]{Color.rgb(64, 49, 20), Color.rgb(38, 29, 12)});
@@ -303,7 +333,32 @@ public class MainActivity extends Activity {
         titles.addView(appName);
         titles.addView(text(s("subtitle", Updater.CURRENT_VERSION_NAME),
                 12, GOLD, false));
-        heroTop.addView(titles);
+        heroTop.addView(titles, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        LinearLayout romBadge = new LinearLayout(this);
+        romBadge.setOrientation(LinearLayout.HORIZONTAL);
+        romBadge.setGravity(Gravity.CENTER_VERTICAL);
+        GradientDrawable romBg = new GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{Color.rgb(24, 34, 44), Color.rgb(16, 22, 30)});
+        romBg.setCornerRadius(dp(16));
+        romBg.setStroke(dp(1), Color.rgb(70, 90, 110));
+        romBadge.setBackground(romBg);
+        romBadge.setPadding(dp(8), dp(6), dp(10), dp(6));
+        romBadgeInitial = text("A", 15, TEXT, true);
+        romBadgeInitial.setGravity(Gravity.CENTER);
+        GradientDrawable romDot = new GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                new int[]{Color.rgb(62, 207, 142), Color.rgb(24, 120, 90)});
+        romDot.setCornerRadius(dp(10));
+        romBadgeInitial.setBackground(romDot);
+        romBadge.addView(romBadgeInitial,
+                new LinearLayout.LayoutParams(dp(30), dp(30)));
+        romBadgeName = text("Android", 12, GOLD, true);
+        romBadgeName.setPadding(dp(8), 0, 0, 0);
+        romBadgeName.setMaxLines(2);
+        romBadge.addView(romBadgeName);
+        heroTop.addView(romBadge);
         hero.addView(heroTop);
 
         LinearLayout chips = new LinearLayout(this);
@@ -355,7 +410,7 @@ public class MainActivity extends Activity {
         scroll.setVerticalScrollBarEnabled(false);
         content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(14), dp(4), dp(14), dp(24));
+        content.setPadding(dp(14), dp(4), dp(14), dp(96));
         scroll.addView(content);
         root.addView(scroll, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
@@ -371,10 +426,12 @@ public class MainActivity extends Activity {
         nav.setElevation(dp(8));
         nav.setPadding(dp(10), dp(8), dp(10), dp(10));
         String[] names = {s("tab_dashboard"), s("tab_apps"),
-                s("tab_background"), s("tab_settings")};
+                s("tab_system"), s("tab_background"),
+                s("tab_settings")};
         int[] icons = {R.drawable.ic_gauge, R.drawable.ic_grid,
-                R.drawable.ic_layers, R.drawable.ic_sliders};
-        for (int i = 0; i < 4; i++) {
+                R.drawable.ic_layers, R.drawable.ic_layers,
+                R.drawable.ic_sliders};
+        for (int i = 0; i < 5; i++) {
             final int idx = i;
             LinearLayout cell = new LinearLayout(this);
             cell.setOrientation(LinearLayout.VERTICAL);
@@ -383,7 +440,8 @@ public class MainActivity extends Activity {
             ImageView icon = new ImageView(this);
             icon.setImageResource(icons[i]);
             cell.addView(icon, new LinearLayout.LayoutParams(dp(24), dp(24)));
-            TextView label = text(names[i], 11, MUTED, true);
+            TextView label = text(names[i], 10, MUTED, true);
+            label.setMaxLines(1);
             label.setGravity(Gravity.CENTER);
             label.setPadding(0, dp(3), 0, 0);
             cell.addView(label);
@@ -406,7 +464,8 @@ public class MainActivity extends Activity {
     }
 
     private void paintTabs() {
-        for (int i = 0; i < 4; i++) {
+        for (int i = 0; i < 5; i++) {
+            if (tabCells[i] == null) continue;
             boolean selected = i == currentTab;
             GradientDrawable g = new GradientDrawable();
             g.setCornerRadius(dp(16));
@@ -419,6 +478,9 @@ public class MainActivity extends Activity {
             tabCells[i].setBackground(g);
             tabIcons[i].setColorFilter(selected ? ACCENT : MUTED);
             tabViews[i].setTextColor(selected ? ACCENT : MUTED);
+            tabIcons[i].animate().cancel();
+            tabIcons[i].setScaleX(selected ? 1.18f : 1f);
+            tabIcons[i].setScaleY(selected ? 1.18f : 1f);
         }
     }
 
@@ -433,7 +495,8 @@ public class MainActivity extends Activity {
         try {
             if (idx == 0) buildDashboard();
             else if (idx == 1) buildAppsTab();
-            else if (idx == 2) buildBackgroundTab();
+            else if (idx == 2) buildSystemTab();
+            else if (idx == 3) buildBackgroundTab();
             else buildSettingsTab();
         } catch (Throwable t) {
             // Never leave a blank screen: log and show a simple fallback.
@@ -553,7 +616,8 @@ public class MainActivity extends Activity {
                         + "for n in /sys/class/power_supply/battery/input_suspend /sys/class/power_supply/battery/charging_enabled /sys/class/power_supply/battery/battery_charging_enabled /sys/class/power_supply/usb/input_suspend /sys/class/power_supply/battery/charge_control_limit /sys/class/power_supply/battery/charge_control_end_threshold /sys/class/qcom-battery/input_suspend /sys/class/qcom-battery/charging_enabled; do if [ -w \"$n\" ]; then echo CHG_NODE $n; break; fi; done; "
                         + "cat /data/adb/sboost/charge_state.conf 2>/dev/null; echo ---; "
                         + "dumpsys SurfaceFlinger 2>/dev/null | grep -m1 'GLES:'; "
-                        + "echo SOC_MODEL $(getprop ro.soc.model 2>/dev/null) $(getprop ro.board.platform 2>/dev/null)";
+                        + "echo SOC_MODEL $(getprop ro.soc.model 2>/dev/null) $(getprop ro.board.platform 2>/dev/null); "
+                        + "for p in ro.modversion ro.mist.version ro.mistos.version ro.lineage.version ro.evolution.version ro.crdroid.version ro.pixelexperience.version ro.arrow.version ro.derpfest.version ro.rising.version ro.build.display.id ro.build.version.release; do echo \"ROMPROP $p=$(getprop $p 2>/dev/null)\"; done";
                 RootShell.Result r = RootShell.run(cmd, 10000);
                 parseStatus(r.output);
                 ui.post(new Runnable() {
@@ -568,6 +632,9 @@ public class MainActivity extends Activity {
             }
         });
     }
+
+    private final java.util.Map<String, String> romProps =
+            new HashMap<>();
 
     private void parseStatus(String out) {
         rootOk = false;
@@ -601,6 +668,14 @@ public class MainActivity extends Activity {
             else if (line.contains("GLES:")) {
                 String g = DeviceInfo.parseGpuRenderer(line);
                 if (!g.isEmpty()) gpuModel = g;
+            } else if (line.startsWith("ROMPROP ")) {
+                String kv = line.substring(8);
+                int eq = kv.indexOf('=');
+                if (eq > 0) {
+                    romProps.put(kv.substring(0, eq),
+                            kv.substring(eq + 1).trim());
+                    romInfo = RomInfo.detect(romProps);
+                }
             } else if (line.startsWith("SOC_MODEL ")) {
                 if (gpuModel.isEmpty())
                     gpuModel = line.substring(10).trim();
@@ -659,6 +734,15 @@ public class MainActivity extends Activity {
     }
 
     private void updateHeaderStatus() {
+        if (romInfo != null && romBadgeName != null) {
+            romBadgeName.setText(romInfo.display());
+            romBadgeInitial.setText(romInfo.initial);
+            GradientDrawable dot = new GradientDrawable(
+                    GradientDrawable.Orientation.TL_BR,
+                    new int[]{romInfo.color, Color.rgb(20, 26, 36)});
+            dot.setCornerRadius(dp(10));
+            romBadgeInitial.setBackground(dot);
+        }
         String[] labels = {
             rootOk ? s("root_ok") : s("no_root"),
             !modulePresent ? s("module_not_installed_status")
@@ -763,6 +847,21 @@ public class MainActivity extends Activity {
                     @Override public void onCheckedChanged(CompoundButton b, boolean v) {
                         if (suppressListeners) return;
                         config.peakRefresh = v;
+                        saveConfigAsync(s("save_failed"));
+                        applyPeakRefreshAsync();
+                    }
+                }));
+        disp.addView(guardRow(s("fps_lock"), s("fps_lock_desc"),
+                config.fpsLock,
+                new CompoundButton.OnCheckedChangeListener() {
+                    @Override public void onCheckedChanged(
+                            CompoundButton b, boolean v) {
+                        if (suppressListeners) return;
+                        config.fpsLock = v;
+                        if (v && config.fpsLockHz <= 0) {
+                            config.fpsLockHz = DisplayModes.maxRate(
+                                    displayRates());
+                        }
                         saveConfigAsync(s("save_failed"));
                         applyPeakRefreshAsync();
                     }
@@ -929,15 +1028,14 @@ public class MainActivity extends Activity {
     }
 
     // ------------------------------------------------- device info grid
-    private LinearLayout infoCard(String title, int iconRes) {
+    private LinearLayout infoCard(String title, String iconType) {
         LinearLayout c = card();
         c.setPadding(dp(14), dp(12), dp(14), dp(12));
         LinearLayout head = new LinearLayout(this);
         head.setOrientation(LinearLayout.HORIZONTAL);
         head.setGravity(Gravity.CENTER_VERTICAL);
-        ImageView icon = new ImageView(this);
-        icon.setImageResource(iconRes);
-        icon.setColorFilter(ACCENT);
+        FxViews.AnimatedIcon icon =
+                new FxViews.AnimatedIcon(this, iconType);
         GradientDrawable badge = new GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
                 new int[]{Color.rgb(64, 49, 20), Color.rgb(38, 29, 12)});
@@ -972,27 +1070,27 @@ public class MainActivity extends Activity {
 
     private void buildInfoGrid() {
         content.addView(sectionTitle(s("info_section")));
-        LinearLayout batt = infoCard(s("info_battery"), R.drawable.ic_bolt);
+        LinearLayout batt = infoCard(s("info_battery"), "bolt");
         infoBattery = text("—", 15, TEXT, true);
         infoBattery.setPadding(0, dp(8), 0, 0);
         batt.addView(infoBattery);
-        LinearLayout net = infoCard(s("info_network"), R.drawable.ic_layers);
+        LinearLayout net = infoCard(s("info_network"), "network");
         infoNetwork = text("—", 15, TEXT, true);
         infoNetwork.setPadding(0, dp(8), 0, 0);
         net.addView(infoNetwork);
         addInfoRow(batt, net);
 
-        LinearLayout therm = infoCard(s("info_thermal"), R.drawable.ic_gauge);
+        LinearLayout therm = infoCard(s("info_thermal"), "thermal");
         infoThermal = text("—", 15, TEXT, true);
         infoThermal.setPadding(0, dp(8), 0, 0);
         therm.addView(infoThermal);
-        LinearLayout dispC = infoCard(s("info_display"), R.drawable.ic_grid);
+        LinearLayout dispC = infoCard(s("info_display"), "display");
         infoDisplay = text("—", 15, TEXT, true);
         infoDisplay.setPadding(0, dp(8), 0, 0);
         dispC.addView(infoDisplay);
         addInfoRow(therm, dispC);
 
-        LinearLayout ramC = infoCard(s("info_ram"), R.drawable.ic_layers);
+        LinearLayout ramC = infoCard(s("info_ram"), "ram");
         infoRamRing = new FxViews.RingGauge(this);
         infoRamRing.setLayoutParams(new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(104)));
@@ -1000,7 +1098,56 @@ public class MainActivity extends Activity {
         infoRamText = text("—", 12, MUTED, false);
         infoRamText.setGravity(Gravity.CENTER);
         ramC.addView(infoRamText);
-        LinearLayout storC = infoCard(s("info_storage"), R.drawable.ic_grid);
+        Button boostBtn = actionButton(s("ram_boost_now"));
+        boostBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        boostBtn.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { runRamBoost(); }
+        });
+        ramC.addView(boostBtn);
+        ramC.addView(guardRow(s("ram_boost_auto"),
+                s("ram_boost_auto_desc"), config.ramBoostAuto,
+                new CompoundButton.OnCheckedChangeListener() {
+                    @Override public void onCheckedChanged(
+                            CompoundButton b, boolean v) {
+                        if (suppressListeners) return;
+                        config.ramBoostAuto = v;
+                        saveConfigAsync(s("save_failed"));
+                    }
+                }));
+        TextView intervalLabel = text(s("ram_boost_interval"),
+                11, GOLD, true);
+        ramC.addView(intervalLabel);
+        LinearLayout intervalRow = new LinearLayout(this);
+        intervalRow.setOrientation(LinearLayout.HORIZONTAL);
+        intervalRow.setPadding(0, dp(6), 0, 0);
+        for (final int mins : new int[]{5, 10, 15, 30}) {
+            boolean selected = config.ramBoostIntervalMin == mins;
+            TextView chip = text(s("minutes_label",
+                    String.valueOf(mins)), 11,
+                    selected ? ACCENT : MUTED, selected);
+            chip.setPadding(dp(9), dp(6), dp(9), dp(6));
+            GradientDrawable g = new GradientDrawable();
+            g.setColor(selected ? Color.rgb(52, 40, 17)
+                                : Color.rgb(30, 37, 50));
+            g.setCornerRadius(dp(14));
+            g.setStroke(dp(1), selected ? ACCENT : CARD_EDGE);
+            chip.setBackground(g);
+            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+            clp.rightMargin = dp(6);
+            chip.setLayoutParams(clp);
+            chip.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    config.ramBoostIntervalMin = mins;
+                    saveConfigAsync(s("save_failed"));
+                    showTab(0);
+                }
+            });
+            intervalRow.addView(chip);
+        }
+        ramC.addView(intervalRow);
+        LinearLayout storC = infoCard(s("info_storage"), "storage");
         infoStorageRing = new FxViews.RingGauge(this);
         infoStorageRing.setLayoutParams(new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(104)));
@@ -1035,59 +1182,132 @@ public class MainActivity extends Activity {
                 : s("charge_discharging"));
         infoBattery.setText(bb.toString());
 
-        // network: Wi-Fi link speed + RSSI, or mobile type + signal
+        // network (v0.1.9): all-networks scan + Wi-Fi/telephone
+        // fallbacks + live TrafficStats speed. Never claim Offline
+        // while traffic is flowing (MistOS active-network quirk).
         String netText = s("net_offline");
         try {
+            long nowMs = System.currentTimeMillis();
+            long rx = TrafficStats.getTotalRxBytes();
+            long tx = TrafficStats.getTotalTxBytes();
+            if (rx >= 0 && tx >= 0 && netLastRx >= 0) {
+                long down = DeviceInfo.speedBytesPerSec(
+                        netLastRx, rx, nowMs - netLastAtMs);
+                long up = DeviceInfo.speedBytesPerSec(
+                        netLastTx, tx, nowMs - netLastAtMs);
+                if (down >= 0 && up >= 0) {
+                    netSpeedText = s("net_live_speed",
+                            DeviceInfo.formatSpeed(down),
+                            DeviceInfo.formatSpeed(up));
+                }
+            }
+            if (rx >= 0 && tx >= 0) {
+                netLastRx = rx; netLastTx = tx; netLastAtMs = nowMs;
+            }
             ConnectivityManager cm = (ConnectivityManager)
                     getSystemService(Context.CONNECTIVITY_SERVICE);
-            Network active = cm != null ? cm.getActiveNetwork() : null;
-            NetworkCapabilities caps = active != null
-                    ? cm.getNetworkCapabilities(active) : null;
-            if (caps != null && caps.hasTransport(
-                    NetworkCapabilities.TRANSPORT_WIFI)) {
-                WifiManager wm = (WifiManager) getApplicationContext()
-                        .getSystemService(Context.WIFI_SERVICE);
-                WifiInfo wi = wm != null ? wm.getConnectionInfo() : null;
-                int speed = wi != null ? wi.getLinkSpeed() : -1;
-                int rssi = wi != null ? wi.getRssi() : Integer.MIN_VALUE;
-                StringBuilder nb = new StringBuilder(s("net_wifi"));
-                if (speed > 0) nb.append("\n").append(
-                        s("net_speed", String.valueOf(speed)));
-                if (rssi != Integer.MIN_VALUE && rssi < 0) {
-                    nb.append("\n").append(s("net_signal",
-                            String.valueOf(rssi),
-                            String.valueOf(DeviceInfo.rssiPercent(rssi))));
-                }
-                netText = nb.toString();
-            } else if (caps != null && caps.hasTransport(
-                    NetworkCapabilities.TRANSPORT_CELLULAR)) {
-                TelephonyManager tm = (TelephonyManager)
-                        getSystemService(Context.TELEPHONY_SERVICE);
-                String type = "";
-                int dbm = Integer.MIN_VALUE;
-                if (tm != null) {
+            boolean wifi = false, cellular = false, ethernet = false;
+            if (cm != null) {
+                try {
+                    for (Network n : cm.getAllNetworks()) {
+                        NetworkCapabilities caps =
+                                cm.getNetworkCapabilities(n);
+                        if (caps == null) continue;
+                        if (caps.hasTransport(
+                                NetworkCapabilities.TRANSPORT_WIFI)) {
+                            wifi = true;
+                        }
+                        if (caps.hasTransport(
+                                NetworkCapabilities.TRANSPORT_CELLULAR)) {
+                            cellular = true;
+                        }
+                        if (caps.hasTransport(
+                                NetworkCapabilities.TRANSPORT_ETHERNET)) {
+                            ethernet = true;
+                        }
+                    }
+                } catch (Exception ignored) {}
+                if (!wifi && !cellular && !ethernet) {
                     try {
-                        type = DeviceInfo.networkTypeLabel(
-                                tm.getDataNetworkType());
-                    } catch (Exception ignored) {}
-                    try {
-                        if (Build.VERSION.SDK_INT >= 28
-                                && tm.getSignalStrength() != null) {
-                            for (android.telephony.CellSignalStrength css
-                                    : tm.getSignalStrength()
-                                            .getCellSignalStrengths()) {
-                                int d = css.getDbm();
-                                if (d < 0 && d > dbm) dbm = d;
-                            }
+                        Network active = cm.getActiveNetwork();
+                        NetworkCapabilities caps = active != null
+                                ? cm.getNetworkCapabilities(active) : null;
+                        if (caps != null) {
+                            wifi = caps.hasTransport(
+                                    NetworkCapabilities.TRANSPORT_WIFI);
+                            cellular = caps.hasTransport(
+                                    NetworkCapabilities.TRANSPORT_CELLULAR);
+                            ethernet = caps.hasTransport(
+                                    NetworkCapabilities.TRANSPORT_ETHERNET);
                         }
                     } catch (Exception ignored) {}
                 }
-                StringBuilder nb = new StringBuilder(s("net_mobile"));
-                if (!type.isEmpty()) nb.append("  ").append(type);
-                if (dbm != Integer.MIN_VALUE) {
+            }
+            WifiManager wm = (WifiManager) getApplicationContext()
+                    .getSystemService(Context.WIFI_SERVICE);
+            WifiInfo wi = wm != null ? wm.getConnectionInfo() : null;
+            int wifiSpeed = wi != null ? wi.getLinkSpeed() : -1;
+            int wifiRssi = wi != null ? wi.getRssi() : Integer.MIN_VALUE;
+            if (!wifi && wi != null && wifiRssi > -127 && wifiRssi < 0
+                    && wi.getIpAddress() != 0) {
+                wifi = true;
+            }
+            TelephonyManager tm = (TelephonyManager)
+                    getSystemService(Context.TELEPHONY_SERVICE);
+            String mobileType = "";
+            int mobileDbm = Integer.MIN_VALUE;
+            if (tm != null) {
+                try {
+                    mobileType = DeviceInfo.networkTypeLabel(
+                            tm.getDataNetworkType());
+                } catch (Exception ignored) {}
+                try {
+                    if (Build.VERSION.SDK_INT >= 28
+                            && tm.getSignalStrength() != null) {
+                        for (android.telephony.CellSignalStrength css
+                                : tm.getSignalStrength()
+                                        .getCellSignalStrengths()) {
+                            int d = css.getDbm();
+                            if (d < 0 && d > mobileDbm) mobileDbm = d;
+                        }
+                    }
+                } catch (Exception ignored) {}
+                if (!cellular && !mobileType.isEmpty()
+                        && tm.getDataState()
+                                == TelephonyManager.DATA_CONNECTED) {
+                    cellular = true;
+                }
+            }
+            StringBuilder nb = new StringBuilder();
+            if (wifi) {
+                nb.append(s("net_wifi"));
+                if (wifiSpeed > 0) {
+                    nb.append("\n").append(s("net_speed",
+                            String.valueOf(wifiSpeed)));
+                }
+                if (wifiRssi > -127 && wifiRssi < 0) {
                     nb.append("\n").append(s("net_signal",
-                            String.valueOf(dbm),
-                            String.valueOf(DeviceInfo.mobilePercent(dbm))));
+                            String.valueOf(wifiRssi),
+                            String.valueOf(
+                                    DeviceInfo.rssiPercent(wifiRssi))));
+                }
+            } else if (cellular) {
+                nb.append(s("net_mobile"));
+                if (!mobileType.isEmpty()) {
+                    nb.append("  ").append(mobileType);
+                }
+                if (mobileDbm != Integer.MIN_VALUE) {
+                    nb.append("\n").append(s("net_signal",
+                            String.valueOf(mobileDbm),
+                            String.valueOf(
+                                    DeviceInfo.mobilePercent(mobileDbm))));
+                }
+            } else if (ethernet || !netSpeedText.isEmpty()) {
+                nb.append(s("net_online"));
+            }
+            if (nb.length() > 0) {
+                if (!netSpeedText.isEmpty()) {
+                    nb.append("\n").append(netSpeedText);
                 }
                 netText = nb.toString();
             }
@@ -1514,6 +1734,12 @@ public class MainActivity extends Activity {
         String label;
         Drawable icon;
         boolean isGame;
+        boolean system;
+        boolean enabled = true;
+        boolean protectedApp;
+        long sizeBytes = -1;
+        String sourceDir = "";
+        boolean splitApk;
     }
 
     private List<AppEntry> allApps = null;
@@ -1694,6 +1920,394 @@ public class MainActivity extends Activity {
         if (shown == 0) {
             appsList.addView(text(s("no_apps"), 13, MUTED, false));
         }
+    }
+
+
+    // ------------------------------------------------- system apps tab
+    private List<AppEntry> systemApps = null;
+    private LinearLayout systemList;
+    private String systemQuery = "";
+    private String systemFilter = "all"; // all|system|user|disabled
+    private LinearLayout systemFilterRow;
+
+    private void buildSystemTab() {
+        content.removeAllViews();
+        content.addView(sectionTitle(s("system_title")));
+        TextView hint = text(s("system_hint"), 12, MUTED, false);
+        hint.setPadding(dp(4), 0, dp(4), dp(10));
+        content.addView(hint);
+        EditText search = new EditText(this);
+        search.setHint(s("system_search"));
+        search.setTextColor(TEXT);
+        search.setHintTextColor(MUTED);
+        search.setSingleLine(true);
+        GradientDrawable sg = new GradientDrawable();
+        sg.setColor(CARD);
+        sg.setCornerRadius(dp(12));
+        sg.setStroke(dp(1), CARD_EDGE);
+        search.setBackground(sg);
+        search.setPadding(dp(14), dp(10), dp(14), dp(10));
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        slp.bottomMargin = dp(10);
+        search.setLayoutParams(slp);
+        search.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(
+                    CharSequence s, int a, int b, int c) {}
+            @Override public void onTextChanged(
+                    CharSequence s, int a, int b, int c) {}
+            @Override public void afterTextChanged(Editable s) {
+                systemQuery = s.toString().trim().toLowerCase();
+                renderSystemList();
+            }
+        });
+        content.addView(search);
+        systemFilterRow = new LinearLayout(this);
+        systemFilterRow.setOrientation(LinearLayout.HORIZONTAL);
+        systemFilterRow.setPadding(0, 0, 0, dp(12));
+        content.addView(systemFilterRow);
+        paintSystemFilters();
+        systemList = new LinearLayout(this);
+        systemList.setOrientation(LinearLayout.VERTICAL);
+        content.addView(systemList);
+        if (systemApps == null) {
+            systemList.addView(text(s("loading_apps"), 13, MUTED, false));
+            loadSystemAppsAsync();
+        } else {
+            renderSystemList();
+        }
+    }
+
+    private void paintSystemFilters() {
+        if (systemFilterRow == null) return;
+        systemFilterRow.removeAllViews();
+        String[][] filters = {
+            {"all", s("filter_all")},
+            {"system", s("filter_system")},
+            {"user", s("filter_user")},
+            {"disabled", s("filter_disabled")},
+        };
+        for (final String[] f : filters) {
+            boolean selected = f[0].equals(systemFilter);
+            TextView chip = text(f[1], 12,
+                    selected ? ACCENT : MUTED, selected);
+            chip.setPadding(dp(13), dp(7), dp(13), dp(7));
+            GradientDrawable g = new GradientDrawable();
+            g.setColor(selected ? Color.rgb(52, 40, 17)
+                                : Color.rgb(30, 37, 50));
+            g.setCornerRadius(dp(16));
+            g.setStroke(dp(1), selected ? ACCENT : CARD_EDGE);
+            chip.setBackground(g);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.rightMargin = dp(7);
+            chip.setLayoutParams(lp);
+            chip.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    systemFilter = f[0];
+                    paintSystemFilters();
+                    renderSystemList();
+                }
+            });
+            systemFilterRow.addView(chip);
+        }
+    }
+
+    private String defaultLauncherPkg() {
+        try {
+            Intent home = new Intent(Intent.ACTION_MAIN);
+            home.addCategory(Intent.CATEGORY_HOME);
+            ResolveInfo ri = getPackageManager()
+                    .resolveActivity(home, 0);
+            return ri != null ? ri.activityInfo.packageName : "";
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    private String defaultImePkg() {
+        try {
+            String ime = Settings.Secure.getString(
+                    getContentResolver(),
+                    Settings.Secure.DEFAULT_INPUT_METHOD);
+            return ime == null ? "" : ime.split("/")[0];
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    private void loadSystemAppsAsync() {
+        bg.execute(new Runnable() {
+            @Override public void run() {
+                final List<AppEntry> loaded = loadAllAppsForManager();
+                ui.post(new Runnable() {
+                    @Override public void run() {
+                        systemApps = loaded;
+                        if (currentTab == 2) renderSystemList();
+                    }
+                });
+            }
+        });
+    }
+
+    private List<AppEntry> loadAllAppsForManager() {
+        PackageManager pm = getPackageManager();
+        String launcher = defaultLauncherPkg();
+        String ime = defaultImePkg();
+        List<AppEntry> out = new ArrayList<>();
+        List<ApplicationInfo> infos;
+        try {
+            infos = pm.getInstalledApplications(
+                    PackageManager.MATCH_DISABLED_COMPONENTS);
+        } catch (Exception e) {
+            infos = pm.getInstalledApplications(0);
+        }
+        for (ApplicationInfo ai : infos) {
+            AppEntry e = new AppEntry();
+            e.pkg = ai.packageName;
+            try {
+                e.label = pm.getApplicationLabel(ai).toString();
+            } catch (Exception ex) {
+                e.label = e.pkg;
+            }
+            try { e.icon = pm.getApplicationIcon(ai); }
+            catch (Exception ignored) {}
+            e.system = (ai.flags & ApplicationInfo.FLAG_SYSTEM) != 0
+                    || (ai.flags
+                        & ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0;
+            e.enabled = ai.enabled;
+            e.protectedApp = SystemApps.isProtected(
+                    e.pkg, launcher, ime);
+            e.sourceDir = ai.sourceDir == null ? "" : ai.sourceDir;
+            e.splitApk = ai.splitSourceDirs != null
+                    && ai.splitSourceDirs.length > 0;
+            try {
+                if (!e.sourceDir.isEmpty()) {
+                    e.sizeBytes = new java.io.File(e.sourceDir).length();
+                }
+            } catch (Exception ignored) {}
+            out.add(e);
+        }
+        Collections.sort(out, new Comparator<AppEntry>() {
+            @Override public int compare(AppEntry a, AppEntry b) {
+                if (a.system != b.system) return a.system ? -1 : 1;
+                return a.label.compareToIgnoreCase(b.label);
+            }
+        });
+        return out;
+    }
+
+    private Button smallActionButton(String label, int color) {
+        Button b = new Button(this);
+        b.setText(label);
+        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        b.setTextColor(color);
+        b.setAllCaps(false);
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(Color.rgb(30, 37, 50));
+        g.setCornerRadius(dp(12));
+        g.setStroke(dp(1), CARD_EDGE);
+        b.setBackground(g);
+        b.setPadding(dp(10), dp(7), dp(10), dp(7));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.rightMargin = dp(7);
+        lp.topMargin = dp(8);
+        b.setLayoutParams(lp);
+        return b;
+    }
+
+    private void renderSystemList() {
+        if (systemList == null || systemApps == null) return;
+        systemList.removeAllViews();
+        int shown = 0;
+        for (final AppEntry e : systemApps) {
+            if ("system".equals(systemFilter) && !e.system) continue;
+            if ("user".equals(systemFilter) && e.system) continue;
+            if ("disabled".equals(systemFilter) && e.enabled) continue;
+            if (!systemQuery.isEmpty()
+                    && !e.label.toLowerCase().contains(systemQuery)
+                    && !e.pkg.toLowerCase().contains(systemQuery)) {
+                continue;
+            }
+            shown++;
+            if (shown > 250) break; // keep the list light on 4GB
+            LinearLayout row = card();
+            LinearLayout top = new LinearLayout(this);
+            top.setOrientation(LinearLayout.HORIZONTAL);
+            top.setGravity(Gravity.CENTER_VERTICAL);
+            ImageView icon = new ImageView(this);
+            if (e.icon != null) icon.setImageDrawable(e.icon);
+            top.addView(icon, new LinearLayout.LayoutParams(
+                    dp(40), dp(40)));
+            LinearLayout texts = new LinearLayout(this);
+            texts.setOrientation(LinearLayout.VERTICAL);
+            texts.setPadding(dp(12), 0, dp(8), 0);
+            texts.addView(text(e.label, 15, TEXT, true));
+            texts.addView(text(e.pkg, 11, MUTED, false));
+            String meta = (e.system ? s("app_system") : s("app_user"))
+                    + "  ·  " + (e.enabled ? s("app_enabled")
+                                            : s("app_disabled"))
+                    + (e.sizeBytes > 0
+                        ? "  ·  " + s("app_size",
+                                DeviceInfo.formatGb(e.sizeBytes))
+                        : "")
+                    + (e.protectedApp
+                        ? "  ·  🛡 " + s("app_protected") : "");
+            texts.addView(text(meta, 11,
+                    e.protectedApp ? GOLD : MUTED, e.protectedApp));
+            top.addView(texts, new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            row.addView(top);
+            LinearLayout actions = new LinearLayout(this);
+            actions.setOrientation(LinearLayout.HORIZONTAL);
+            Button export = smallActionButton(s("app_export"), ACCENT);
+            export.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    exportApk(e);
+                }
+            });
+            actions.addView(export);
+            if (!e.protectedApp) {
+                Button toggle = smallActionButton(
+                        e.enabled ? s("app_disable") : s("app_enable"),
+                        GOLD);
+                toggle.setOnClickListener(new View.OnClickListener() {
+                    @Override public void onClick(View v) {
+                        if (e.enabled) confirmDisable(e);
+                        else runSystemAction(e, "enable");
+                    }
+                });
+                actions.addView(toggle);
+                Button uninstall = smallActionButton(
+                        s("app_uninstall"), RED);
+                uninstall.setOnClickListener(new View.OnClickListener() {
+                    @Override public void onClick(View v) {
+                        confirmUninstall(e);
+                    }
+                });
+                actions.addView(uninstall);
+            }
+            row.addView(actions);
+            systemList.addView(row);
+        }
+        if (shown == 0) {
+            systemList.addView(text(s("no_apps"), 13, MUTED, false));
+        }
+    }
+
+    private void exportApk(final AppEntry e) {
+        if (!SBoostConfig.isValidPackage(e.pkg)
+                || e.sourceDir.isEmpty()
+                || e.sourceDir.contains("'")) {
+            Toast.makeText(this, s("export_failed"),
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
+        final String fileName =
+                SystemApps.exportFileName(e.label, e.pkg);
+        final String dest = "/sdcard/Download/SBoost/" + fileName;
+        bg.execute(new Runnable() {
+            @Override public void run() {
+                RootShell.Result r = RootShell.run(
+                        "mkdir -p /sdcard/Download/SBoost && cp '"
+                        + e.sourceDir + "' '" + dest + "' && chmod 644 '"
+                        + dest + "' && echo EXPORTED", 30000);
+                final boolean ok = r.ok()
+                        && r.output.contains("EXPORTED");
+                ui.post(new Runnable() {
+                    @Override public void run() {
+                        String msg = ok
+                                ? s("export_done", dest)
+                                : s("export_failed");
+                        if (ok && e.splitApk) {
+                            msg += "\n" + s("export_split_note");
+                        }
+                        Toast.makeText(MainActivity.this, msg,
+                                Toast.LENGTH_LONG).show();
+                    }
+                });
+            }
+        });
+    }
+
+    private void confirmDisable(final AppEntry e) {
+        new AlertDialog.Builder(this)
+                .setTitle(s("app_disable"))
+                .setMessage(s("disable_confirm", e.label))
+                .setNegativeButton(s("close"), null)
+                .setPositiveButton(s("app_disable"),
+                        new android.content.DialogInterface
+                                .OnClickListener() {
+                            @Override public void onClick(
+                                    android.content.DialogInterface d,
+                                    int w) {
+                                runSystemAction(e, "disable");
+                            }
+                        })
+                .show();
+    }
+
+    private void confirmUninstall(final AppEntry e) {
+        new AlertDialog.Builder(this)
+                .setTitle(s("app_uninstall"))
+                .setMessage(s("uninstall_confirm", e.label))
+                .setNegativeButton(s("close"), null)
+                .setPositiveButton(s("app_uninstall"),
+                        new android.content.DialogInterface
+                                .OnClickListener() {
+                            @Override public void onClick(
+                                    android.content.DialogInterface d,
+                                    int w) {
+                                runSystemAction(e, "uninstall");
+                            }
+                        })
+                .show();
+    }
+
+    private void runSystemAction(final AppEntry e,
+                                 final String action) {
+        // re-check protection at action time, never trust the row
+        if (!SBoostConfig.isValidPackage(e.pkg)
+                || SystemApps.isProtected(e.pkg,
+                        defaultLauncherPkg(), defaultImePkg())) {
+            Toast.makeText(this, s("action_failed", e.label),
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
+        final String cmd;
+        if ("disable".equals(action)) {
+            cmd = "pm disable-user --user 0 " + e.pkg;
+        } else if ("enable".equals(action)) {
+            cmd = "pm enable " + e.pkg;
+        } else {
+            cmd = "pm uninstall --user 0 " + e.pkg;
+        }
+        bg.execute(new Runnable() {
+            @Override public void run() {
+                RootShell.Result r = RootShell.run(cmd, 30000);
+                final boolean ok = r.ok()
+                        && (r.output.contains("Success")
+                            || r.output.contains("new state"));
+                RootShell.run("echo \"$(date '+%Y-%m-%d %H:%M:%S') "
+                        + "system_apps: " + action + " " + e.pkg
+                        + " ok=" + ok + "\" >> "
+                        + SBoostConfig.LOG_PATH + " 2>/dev/null", 4000);
+                ui.post(new Runnable() {
+                    @Override public void run() {
+                        Toast.makeText(MainActivity.this,
+                                ok ? s("action_done", e.label)
+                                   : s("action_failed", e.label),
+                                Toast.LENGTH_LONG).show();
+                        systemApps = null;
+                        if (currentTab == 2) showTab(2);
+                    }
+                });
+            }
+        });
     }
 
     // ------------------------------------------------------------ settings
@@ -2059,7 +2673,34 @@ public class MainActivity extends Activity {
                         ViewGroup.LayoutParams.WRAP_CONTENT);
                 lp.rightMargin = dp(8);
                 chip.setLayoutParams(lp);
+                final int chipHz = hz;
+                chip.setOnClickListener(new View.OnClickListener() {
+                    @Override public void onClick(View v) {
+                        config.fpsLockHz = chipHz;
+                        config.fpsLock = true;
+                        saveConfigAsync(s("save_failed"));
+                        applyPeakRefreshAsync();
+                        showTab(0);
+                    }
+                });
                 hzChips.addView(chip);
+            }
+        }
+        // Dashboard visible = SBoost foreground: measure own frames
+        // with Choreographer so the gauge is always alive (v0.1.9).
+        long nowMs = System.currentTimeMillis();
+        long framesNow = choreoFrames;
+        if (choreoLastAtMs > 0 && nowMs - choreoLastAtMs >= 700) {
+            long df = framesNow - choreoLastCount;
+            long dt = nowMs - choreoLastAtMs;
+            choreoLastCount = framesNow;
+            choreoLastAtMs = nowMs;
+            int ownFps = (int) Math.round(df * 1000.0 / dt);
+            if (ownFps >= 0 && ownFps <= 300) {
+                if (dynFpsGauge != null) dynFpsGauge.setFps(ownFps);
+                if (graphFps != null) graphFps.push(ownFps);
+                dynFps.setText(s("fps_label") + "  " + ownFps);
+                return;
             }
         }
         final String fg = foregroundPkg;
@@ -2098,9 +2739,12 @@ public class MainActivity extends Activity {
      * if the ROM resets it.
      */
     private void applyPeakRefreshAsync() {
-        final int maxHz = DisplayModes.maxRate(displayRates());
-        final boolean on = config.peakRefresh;
-        if (on && maxHz > 0 && config.peakRefreshHz != maxHz) {
+        final int maxHz = config.fpsLock && config.fpsLockHz > 0
+                ? config.fpsLockHz
+                : DisplayModes.maxRate(displayRates());
+        final boolean on = config.peakRefresh || config.fpsLock;
+        if (on && maxHz > 0 && !config.fpsLock
+                && config.peakRefreshHz != maxHz) {
             config.peakRefreshHz = maxHz;
             saveConfigAsync(null);
         }
@@ -2114,6 +2758,45 @@ public class MainActivity extends Activity {
                     RootShell.run("settings delete system peak_refresh_rate; "
                             + "settings delete system min_refresh_rate");
                 }
+            }
+        });
+    }
+
+    // ------------------------------------------------- RAM Boost
+    private void runRamBoost() {
+        final ActivityManager am = (ActivityManager)
+                getSystemService(Context.ACTIVITY_SERVICE);
+        ActivityManager.MemoryInfo before = new ActivityManager.MemoryInfo();
+        am.getMemoryInfo(before);
+        final long availBefore = before.availMem;
+        bg.execute(new Runnable() {
+            @Override public void run() {
+                RootShell.Result r = RootShell.run(
+                        "am kill-all >/dev/null 2>&1; sync; "
+                        + "echo 3 > /proc/sys/vm/drop_caches 2>/dev/null; "
+                        + "echo BOOSTED", 15000);
+                final boolean ok = r.ok()
+                        && r.output.contains("BOOSTED");
+                try { Thread.sleep(600); } catch (Exception ignored) {}
+                ActivityManager.MemoryInfo after =
+                        new ActivityManager.MemoryInfo();
+                am.getMemoryInfo(after);
+                final long freedMb = Math.max(0,
+                        (after.availMem - availBefore) / (1024 * 1024));
+                RootShell.run("echo \"$(date '+%Y-%m-%d %H:%M:%S') "
+                        + "ram_boost: manual freed~" + freedMb
+                        + "MB\" >> " + SBoostConfig.LOG_PATH
+                        + " 2>/dev/null", 4000);
+                ui.post(new Runnable() {
+                    @Override public void run() {
+                        Toast.makeText(MainActivity.this,
+                                ok ? s("ram_boost_done",
+                                        String.valueOf(freedMb))
+                                   : s("ram_boost_failed"),
+                                Toast.LENGTH_LONG).show();
+                        refreshStatus(false);
+                    }
+                });
             }
         });
     }
@@ -2246,7 +2929,7 @@ public class MainActivity extends Activity {
     }
 
     private void refreshBackgroundList() {
-        if (bgList == null || bgLoading || currentTab != 2) return;
+        if (bgList == null || bgLoading || currentTab != 3) return;
         bgLoading = true;
         bg.execute(new Runnable() {
             @Override public void run() {
@@ -2277,7 +2960,7 @@ public class MainActivity extends Activity {
                 ui.post(new Runnable() {
                     @Override public void run() {
                         bgLoading = false;
-                        if (currentTab == 2) renderBackgroundList(user, labels);
+                        if (currentTab == 3) renderBackgroundList(user, labels);
                     }
                 });
             }

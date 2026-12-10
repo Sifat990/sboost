@@ -160,26 +160,42 @@ public final class FxViews {
             arc.setShader(new LinearGradient(cx - r, cy, cx + r, cy,
                     new int[]{RED, ACCENT, GREEN}, null, Shader.TileMode.CLAMP));
             cv.drawArc(oval, 180, shown / 120f * 180f, false, arc);
-            // needle
+            // tick marks every 30 FPS
+            Paint tick = new Paint(Paint.ANTI_ALIAS_FLAG);
+            tick.setColor(MUTED);
+            tick.setStrokeWidth(dp(getContext(), 2));
+            tick.setStrokeCap(Paint.Cap.ROUND);
+            for (int v = 0; v <= 120; v += 30) {
+                double ta = Math.toRadians(180 + v / 120f * 180f);
+                float r1 = r - dp(getContext(), 22);
+                float r2 = r - dp(getContext(), 30);
+                cv.drawLine(cx + (float) Math.cos(ta) * r1,
+                        cy + (float) Math.sin(ta) * r1,
+                        cx + (float) Math.cos(ta) * r2,
+                        cy + (float) Math.sin(ta) * r2, tick);
+            }
+            // needle stops well short of the centre labels
             double ang = Math.toRadians(180 + shown / 120f * 180f);
             Paint needle = new Paint(Paint.ANTI_ALIAS_FLAG);
             needle.setColor(col);
             needle.setStrokeWidth(dp(getContext(), 3));
             needle.setStrokeCap(Paint.Cap.ROUND);
+            float needleLen = r - dp(getContext(), 34);
             cv.drawLine(cx, cy,
-                    cx + (float) Math.cos(ang) * (r - dp(getContext(), 16)),
-                    cy + (float) Math.sin(ang) * (r - dp(getContext(), 16)),
+                    cx + (float) Math.cos(ang) * needleLen,
+                    cy + (float) Math.sin(ang) * needleLen,
                     needle);
             cv.drawCircle(cx, cy, dp(getContext(), 5), needle);
-            label.setTextSize(dp(getContext(), 30));
+            // value + unit stacked above the hub, clear of the needle
+            label.setTextSize(dp(getContext(), 32));
             label.setShader(new LinearGradient(cx - r / 2, cy - r / 2,
                     cx + r / 2, cy, new int[]{TEXT, GOLD}, null,
                     Shader.TileMode.CLAMP));
             cv.drawText(target <= 0 && shown < 0.5f ? "—"
                     : String.valueOf(Math.round(shown)),
-                    cx, cy - dp(getContext(), 16), label);
+                    cx, cy - dp(getContext(), 30), label);
             small.setTextSize(dp(getContext(), 11));
-            cv.drawText("FPS", cx, cy - dp(getContext(), 2), small);
+            cv.drawText("FPS", cx, cy - dp(getContext(), 14), small);
             small.setTextAlign(Paint.Align.LEFT);
             cv.drawText("0", cx - r, cy + dp(getContext(), 12), small);
             small.setTextAlign(Paint.Align.RIGHT);
@@ -407,6 +423,171 @@ public final class FxViews {
             cv.clipPath(clip);
             cv.drawRect(0, 0, w, h, paint);
             cv.restore();
+        }
+    }
+
+    /**
+     * Animated section icon (v0.1.9): canvas-drawn glyph per type with
+     * a light looping phase animation. Pauses when detached/hidden so
+     * a 4GB phone never pays for off-screen motion.
+     * Types: bolt, network, thermal, display, ram, storage, game.
+     */
+    public static class AnimatedIcon extends View {
+        private final String type;
+        private float phase = 0f;
+        private ValueAnimator anim;
+        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint p2 = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+        public AnimatedIcon(Context c, String type) {
+            super(c);
+            this.type = type;
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeCap(Paint.Cap.ROUND);
+            p.setStrokeJoin(Paint.Join.ROUND);
+            p2.setStyle(Paint.Style.FILL);
+        }
+
+        @Override protected void onAttachedToWindow() {
+            super.onAttachedToWindow();
+            if (anim == null) {
+                anim = ValueAnimator.ofFloat(0f, (float) (Math.PI * 2));
+                anim.setDuration(2400);
+                anim.setRepeatCount(ValueAnimator.INFINITE);
+                anim.setInterpolator(
+                        new android.view.animation.LinearInterpolator());
+                anim.addUpdateListener(
+                        new ValueAnimator.AnimatorUpdateListener() {
+                    @Override public void onAnimationUpdate(ValueAnimator a) {
+                        phase = (Float) a.getAnimatedValue();
+                        if (getVisibility() == VISIBLE) invalidate();
+                    }
+                });
+            }
+            if (ValueAnimator.areAnimatorsEnabled()) anim.start();
+        }
+
+        @Override protected void onDetachedFromWindow() {
+            if (anim != null) anim.cancel();
+            super.onDetachedFromWindow();
+        }
+
+        @Override protected void onDraw(Canvas cv) {
+            float w = getWidth(), h = getHeight();
+            float cx = w / 2f, cy = h / 2f;
+            float u = Math.min(w, h) / 24f; // 24-unit grid
+            float pulse = 0.85f + 0.15f * (float) Math.sin(phase);
+            p.setColor(ACCENT);
+            p.setStrokeWidth(1.9f * u);
+            p2.setColor(ACCENT);
+            Path path = new Path();
+            switch (type) {
+                case "bolt": {
+                    float s = u * pulse;
+                    path.moveTo(cx + 1.5f * s, cy - 9 * s);
+                    path.lineTo(cx - 4.5f * s, cy + 1 * s);
+                    path.lineTo(cx - 0.5f * s, cy + 1 * s);
+                    path.lineTo(cx - 1.5f * s, cy + 9 * s);
+                    path.lineTo(cx + 4.5f * s, cy - 1 * s);
+                    path.lineTo(cx + 0.5f * s, cy - 1 * s);
+                    path.close();
+                    p2.setAlpha(200 + (int) (55 * Math.sin(phase)));
+                    cv.drawPath(path, p2);
+                    break;
+                }
+                case "network": {
+                    cv.drawCircle(cx, cy + 6 * u, 1.8f * u, p2);
+                    for (int i = 0; i < 3; i++) {
+                        float r = (4.5f + i * 3.4f) * u;
+                        float a = 0.35f + 0.65f * (float) Math.max(0,
+                                Math.sin(phase - i * 0.9f));
+                        p.setAlpha((int) (255 * a));
+                        RectF oval = new RectF(cx - r, cy + 6 * u - r,
+                                cx + r, cy + 6 * u + r);
+                        cv.drawArc(oval, -140, 100, false, p);
+                    }
+                    p.setAlpha(255);
+                    break;
+                }
+                case "thermal": {
+                    float flick = (float) Math.sin(phase * 2) * 0.8f * u;
+                    path.moveTo(cx, cy - 9 * u);
+                    path.cubicTo(cx + 5 * u + flick, cy - 3 * u,
+                            cx + 6 * u, cy + 2 * u, cx + 4 * u, cy + 6 * u);
+                    path.cubicTo(cx + 2 * u, cy + 9 * u,
+                            cx - 2 * u, cy + 9 * u, cx - 4 * u, cy + 6 * u);
+                    path.cubicTo(cx - 6 * u, cy + 2 * u,
+                            cx - 4 * u - flick, cy - 3 * u, cx, cy - 9 * u);
+                    p2.setColor(Color.rgb(255, 159, 67));
+                    p2.setAlpha(215);
+                    cv.drawPath(path, p2);
+                    p2.setColor(ACCENT);
+                    cv.drawCircle(cx, cy + 4.5f * u, 2.2f * u * pulse, p2);
+                    break;
+                }
+                case "display": {
+                    RectF rect = new RectF(cx - 8 * u, cy - 6 * u,
+                            cx + 8 * u, cy + 5 * u);
+                    cv.drawRoundRect(rect, 2 * u, 2 * u, p);
+                    float sx = cx - 8 * u + ((phase / (float) (Math.PI * 2))
+                            * 16 * u);
+                    p2.setAlpha(140);
+                    cv.drawRect(sx, cy - 6 * u, sx + 2.4f * u,
+                            cy + 5 * u, p2);
+                    p2.setAlpha(255);
+                    cv.drawLine(cx - 4 * u, cy + 8.5f * u,
+                            cx + 4 * u, cy + 8.5f * u, p);
+                    break;
+                }
+                case "ram": {
+                    RectF chip = new RectF(cx - 5.5f * u, cy - 5.5f * u,
+                            cx + 5.5f * u, cy + 5.5f * u);
+                    cv.drawRoundRect(chip, 1.6f * u, 1.6f * u, p);
+                    cv.drawCircle(cx, cy, 2.4f * u * pulse, p2);
+                    for (int i = -1; i <= 1; i++) {
+                        float off = i * 3.6f * u;
+                        cv.drawLine(cx + off, cy - 5.5f * u,
+                                cx + off, cy - 8.5f * u, p);
+                        cv.drawLine(cx + off, cy + 5.5f * u,
+                                cx + off, cy + 8.5f * u, p);
+                        cv.drawLine(cx - 5.5f * u, cy + off,
+                                cx - 8.5f * u, cy + off, p);
+                        cv.drawLine(cx + 5.5f * u, cy + off,
+                                cx + 8.5f * u, cy + off, p);
+                    }
+                    break;
+                }
+                case "storage": {
+                    for (int i = 0; i < 3; i++) {
+                        float y = cy - 6 * u + i * 5.2f * u
+                                + (float) Math.sin(phase + i) * 0.5f * u;
+                        RectF layer = new RectF(cx - 8 * u, y,
+                                cx + 8 * u, y + 3.6f * u);
+                        p.setAlpha(255 - i * 55);
+                        cv.drawRoundRect(layer, 1.8f * u, 1.8f * u, p);
+                    }
+                    p.setAlpha(255);
+                    break;
+                }
+                case "game": {
+                    RectF pad = new RectF(cx - 9 * u, cy - 5 * u,
+                            cx + 9 * u, cy + 6 * u);
+                    cv.drawRoundRect(pad, 5 * u, 5 * u, p);
+                    cv.drawLine(cx - 5.5f * u, cy - 1 * u,
+                            cx - 5.5f * u, cy + 2 * u, p);
+                    cv.drawLine(cx - 7 * u, cy + 0.5f * u,
+                            cx - 4 * u, cy + 0.5f * u, p);
+                    p2.setAlpha(170 + (int) (85 * Math.sin(phase)));
+                    cv.drawCircle(cx + 4.5f * u, cy - 1.5f * u, 1.5f * u, p2);
+                    cv.drawCircle(cx + 7 * u, cy + 1 * u, 1.5f * u, p2);
+                    p2.setAlpha(255);
+                    break;
+                }
+                default: {
+                    cv.drawCircle(cx, cy, 6 * u * pulse, p);
+                    cv.drawCircle(cx, cy, 2 * u, p2);
+                }
+            }
         }
     }
 }

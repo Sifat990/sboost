@@ -39,6 +39,8 @@ public class OverlayService extends Service {
     private volatile String modeText = "…";
     private volatile String fpsText = "— FPS";
     private volatile String foregroundPkg = "";
+    private volatile boolean gameActive = false;
+    private volatile boolean ownAppForeground = false;
 
     @Override
     public IBinder onBind(Intent intent) { return null; }
@@ -173,6 +175,9 @@ public class OverlayService extends Service {
               .append("  ·  ").append(tempText);
             sb.append("  ·  ").append(fpsText);
             pill.setText(sb.toString());
+            // never cover SBoost's own UI (v0.1.9)
+            pill.setVisibility(ownAppForeground
+                    ? View.GONE : View.VISIBLE);
             handler.postDelayed(this, 1000);
         }
     };
@@ -206,7 +211,11 @@ public class OverlayService extends Service {
         public void run() {
             while (running) {
                 try {
-                    int fps = FpsMeter.fetchBlocking(foregroundPkg);
+                    int fps = FpsMeter.fetchBlocking(foregroundPkg,
+                            gameActive);
+                    ownAppForeground = getPackageName().equals(
+                            FpsMeter.lastForeground)
+                            || getPackageName().equals(foregroundPkg);
                     fpsText = (fps >= 0 ? fps : "—") + " FPS";
                     String key = FpsMeter.lastSource + "|"
                             + FpsMeter.lastForeground;
@@ -235,9 +244,11 @@ public class OverlayService extends Service {
                     modeText = prettyProfile(this, line.substring(16).trim());
                 } else if (line.startsWith("foreground=")) {
                     foregroundPkg = line.substring(11).trim();
-                } else if (line.startsWith("game_active=")
-                        && "1".equals(line.substring(12).trim())) {
-                    modeText = "🎮 " + modeText;
+                } else if (line.startsWith("game_active=")) {
+                    gameActive = "1".equals(line.substring(12).trim());
+                    if (gameActive && !modeText.startsWith("🎮")) {
+                        modeText = "🎮 " + modeText;
+                    }
                 }
             }
         }

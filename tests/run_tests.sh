@@ -26,6 +26,8 @@ javac -encoding UTF-8 -d "$OUT" "$OUT/stub/android/util/Base64.java" \
   app/src/com/sifat/sboost/ChargeControl.java \
   app/src/com/sifat/sboost/DeviceInfo.java \
   app/src/com/sifat/sboost/GameMode.java \
+  app/src/com/sifat/sboost/RomInfo.java \
+  app/src/com/sifat/sboost/SystemApps.java \
   tests/TestMain.java
 java -cp "$OUT" TestMain
 
@@ -122,6 +124,26 @@ sb_game_restore_boot
 chk "boot restore clears prev" "$([ -f "$SBOOST_DATA/.game_prev_heads_up" ] && echo present || echo gone)" "gone"
 chk "boot restore clears overlay flag" "$([ -f "$SBOOST_DATA/.game_overlay_started" ] && echo present || echo gone)" "gone"
 chk "boot restore inactive" "$SB_GAME_ACTIVE" "0"
+
+# ---- v0.1.9 config + ram boost decision ----
+printf "ram_boost_auto=1\nram_boost_interval_min=15\nfps_lock=1\nfps_lock_hz=90\n" > "$SBOOST_CONFIG"
+sb_load_config
+chk "cfg ram auto" "$CFG_RAM_BOOST_AUTO" "1"
+chk "cfg ram interval" "$CFG_RAM_BOOST_INTERVAL_MIN" "15"
+chk "cfg fps lock" "$CFG_FPS_LOCK" "1"
+chk "cfg fps lock hz" "$CFG_FPS_LOCK_HZ" "90"
+printf "ram_boost_interval_min=7\nfps_lock_hz=9999\n" > "$SBOOST_CONFIG"
+sb_load_config
+chk "cfg bad interval" "$CFG_RAM_BOOST_INTERVAL_MIN" "10"
+chk "cfg bad fps hz" "$CFG_FPS_LOCK_HZ" "0"
+chk "cfg ram auto default" "$CFG_RAM_BOOST_AUTO" "0"
+chk "ram due yes" "$(sb_ram_boost_due 1 0 0 55 35 0 10000 10)" "1"
+chk "ram due not yet" "$(sb_ram_boost_due 1 0 0 55 35 9900 10000 10)" "0"
+chk "ram due gaming skip" "$(sb_ram_boost_due 1 0 1 55 35 0 10000 10)" "0"
+chk "ram due hot skip" "$(sb_ram_boost_due 1 0 0 80 35 0 10000 10)" "0"
+chk "ram due batt hot skip" "$(sb_ram_boost_due 1 0 0 55 46 0 10000 10)" "0"
+chk "ram due safe skip" "$(sb_ram_boost_due 1 1 0 55 35 0 10000 10)" "0"
+chk "ram due off" "$(sb_ram_boost_due 0 0 0 55 35 0 10000 10)" "0"
 exit $fail
 ' 
 echo "--- blank-dashboard regression (v0.1.8 hotfix) ---"

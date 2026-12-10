@@ -1,5 +1,49 @@
 # SBoost AI Changelog
 
+## v0.1.9 (2026-12-10) — FPS accuracy, System Apps, RAM Boost, FPS Lock
+- **FPS accuracy**: dashboard gauge now measures SBoost's own frames
+  via Choreographer while the dashboard is open, so it is always live
+  (was "unavailable/0"). In games, SurfaceFlinger layer latency is
+  tried first and implausible 0/1 readings are rejected source-by-
+  source instead of shown (Clash of Clans showed 0 FPS); values are
+  rolling-average smoothed. Gauge needle/labels redrawn (ticks,
+  shorter needle, value clear of the needle).
+- **Network card fixed + live speed**: all-networks scan with Wi-Fi /
+  telephony fallbacks (was false "Offline" on MistOS) plus live
+  download/upload speed (TrafficStats, 1s update).
+- **Overlay** hides while SBoost itself is foreground; dashboard
+  bottom padding so the last card clears the bottom navigation.
+- **Animated icons + UI polish**: every device-info section icon is
+  now canvas-animated (bolt pulse, network waves, thermal flame,
+  display scan, RAM chip, storage layers), hero bolt animated,
+  selected tab icon emphasised. Animations pause off-screen.
+- **System Apps tab** (new): system + user apps with icon/name/
+  package/size/enabled state, search + All/System/User/Disabled
+  filters. Per app: **Export APK** to Download/SBoost/ (split-APK
+  note), **Disable/Enable** (`pm disable-user`/`pm enable`),
+  **Uninstall** for this user (`pm uninstall --user 0`, confirm
+  dialogs). **Protected apps** (SystemUI, Settings, Phone/Telecom,
+  PackageInstaller, PermissionController, Play services core,
+  KernelSU/Magisk, SBoost itself, current launcher and keyboard,
+  core providers) show **no disable/uninstall button at all** —
+  export only — and actions re-check protection before running.
+- **ROM badge** in the header: ROM auto-detected from system
+  properties (MistOS, LineageOS, Evolution X, crDroid,
+  PixelExperience, ArrowOS, DerpFest, RisingOS, AOSP; Android
+  version fallback) with an initial-letter badge. Any phone/ROM.
+- **RAM Boost**: button in the RAM card (kill background apps +
+  drop caches, freed MB shown) plus **Automatic** mode
+  (5/10/15/30 min, default OFF, watcher-enforced, skipped while
+  gaming/hot/safe-mode). Config: `ram_boost_auto`,
+  `ram_boost_interval_min`.
+- **FPS Lock** (default OFF): holds the chosen refresh rate
+  (tap a Hz chip) + Performance profile to reduce FPS drops;
+  honest UI text — it stabilises, it cannot force a game to a
+  fixed FPS. Integrates with Game Mode; thermal guard still wins.
+  Config: `fps_lock`, `fps_lock_hz`.
+- 39 new strings in all 12 languages (240 keys). App 0.1.9
+  (versionCode 10). Safe defaults unchanged.
+
 ## v0.1.8 (2026-12-10) — HOTFIX: blank dashboard
 - **Fixed**: on device, v0.1.7 showed only the hero header — everything
   below was blank and the bottom navigation was missing. Root cause:

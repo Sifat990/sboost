@@ -1,14 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.sifat.sboost"
-    android:versionCode="9"
-    android:versionName="0.1.8">
+    android:versionCode="10"
+    android:versionName="0.1.9">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34" />
     <!-- INTERNET is used ONLY by the update checker (version.json on
          Sifat's own GitHub repo Sifat990/sboost, via jsDelivr/raw/API).
          No other network calls are made anywhere in the app. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <!-- System Apps manager: list system+user apps to disable/export -->
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
     <!-- floating RAM/temp/mode overlay -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />

@@ -139,6 +139,26 @@ public final class DeviceInfo {
         return String.format(Locale.ROOT, gb >= 10 ? "%.1f GB" : "%.2f GB", gb);
     }
 
+    /** Bytes/sec -> human speed, e.g. 512 B/s, 340 KB/s, 2.4 MB/s. */
+    public static String formatSpeed(long bytesPerSec) {
+        if (bytesPerSec < 0) return "0 B/s";
+        if (bytesPerSec < 1024) return bytesPerSec + " B/s";
+        double kb = bytesPerSec / 1024.0;
+        if (kb < 1024) return String.format(Locale.ROOT,
+                kb >= 100 ? "%.0f KB/s" : "%.1f KB/s", kb);
+        double mb = kb / 1024.0;
+        return String.format(Locale.ROOT,
+                mb >= 100 ? "%.0f MB/s" : "%.1f MB/s", mb);
+    }
+
+    /** Speed from byte-counter delta; -1 on counter reset/bad dt. */
+    public static long speedBytesPerSec(long prevBytes, long nowBytes,
+                                        long dtMs) {
+        if (prevBytes < 0 || nowBytes < prevBytes || dtMs < 200
+                || dtMs > 10000) return -1;
+        return (nowBytes - prevBytes) * 1000L / dtMs;
+    }
+
     public static int percent(long used, long total) {
         if (total <= 0) return 0;
         long p = used * 100 / total;

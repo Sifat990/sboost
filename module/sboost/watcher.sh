@@ -38,6 +38,7 @@ _guard="none"
 _loops=0
 _boot_ok_marked=0
 _was_charging=0
+_last_ram_boost=0
 _state_fg="__init__"
 
 while true; do
@@ -127,6 +128,13 @@ while true; do
             _guard="charging_boost"
         fi
 
+        # FPS Lock (v0.1.9): hold Performance + chosen refresh
+        # rate to stabilise FPS (thermal guard below still wins)
+        if [ "$CFG_FPS_LOCK" = "1" ]; then
+            _desired="performance"
+            _guard="fps_lock"
+        fi
+
         # Game Mode: peak performance while in a listed game
         # (thermal guard below can still step it down when hot)
         if [ "$SB_GAME_ACTIVE" = "1" ]; then
@@ -174,6 +182,24 @@ _state_fg="__init__"
     # unplug are caught here; config changes apply instantly above)
     if [ $(( _loops % 5 )) -eq 0 ]; then
         sb_charge_apply
+    fi
+
+    # automatic RAM Boost (v0.1.9, opt-in): periodic, skipped
+    # while gaming, in safe mode, or when hot
+    if [ "$CFG_RAM_BOOST_AUTO" = "1" ]; then
+        _now=$(date +%s 2>/dev/null || echo 0)
+        _temps=$(sb_temps)
+        _batt_c=$(echo "$_temps" | cut -d' ' -f1)
+        _soc_c=$(echo "$_temps" | cut -d' ' -f2)
+        _safe_now=0
+        sb_safe_mode_active && _safe_now=1
+        if [ "$(sb_ram_boost_due "$CFG_RAM_BOOST_AUTO" "$_safe_now" \
+                "$SB_GAME_ACTIVE" "$_soc_c" "$_batt_c" \
+                "$_last_ram_boost" "$_now" \
+                "$CFG_RAM_BOOST_INTERVAL_MIN")" = "1" ]; then
+            _last_ram_boost="$_now"
+            sb_ram_boost auto >/dev/null
+        fi
     fi
 
     # peak refresh-rate lock: re-apply about once a minute in case

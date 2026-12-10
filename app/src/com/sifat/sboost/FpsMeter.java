@@ -141,8 +141,54 @@ public final class FpsMeter {
         return -1;
     }
 
+    // rolling-average smoothing state (per foreground package)
+    private static String smoothPkg = "";
+    private static final java.util.ArrayDeque<Integer> smoothWindow =
+            new java.util.ArrayDeque<>();
+
+    /** Pure: average of the window, -1 when empty. */
+    public static int rollingAverage(java.util.List<Integer> values) {
+        if (values == null || values.isEmpty()) return -1;
+        long sum = 0;
+        for (int v : values) sum += v;
+        return (int) Math.round(sum / (double) values.size());
+    }
+
+    /**
+     * Plausibility gate. When the foreground app is expected to be
+     * actively rendering (a game), 0/1 FPS is a broken source, not a
+     * measurement - reject it and try the next source instead of
+     * showing a false 0 in the overlay (Clash of Clans evidence).
+     */
+    public static boolean isPlausible(int fps, boolean expectActive) {
+        if (fps < 0 || fps > 300) return false;
+        if (expectActive && fps <= 2) return false;
+        return true;
+    }
+
+    private static synchronized int smooth(String pkg, int fps) {
+        if (fps < 0) return fps;
+        if (!pkg.equals(smoothPkg)) {
+            smoothPkg = pkg;
+            smoothWindow.clear();
+        }
+        smoothWindow.addLast(fps);
+        while (smoothWindow.size() > 3) smoothWindow.removeFirst();
+        return rollingAverage(new ArrayList<>(smoothWindow));
+    }
+
     /** Blocking root fetch. Call from a background thread. -1 = unavailable. */
     public static int fetchBlocking(String foregroundPkg) {
+        return fetchBlocking(foregroundPkg, false);
+    }
+
+    /**
+     * @param expectActive true when a game is foreground: implausible
+     *        0/1 FPS readings are rejected source-by-source and the
+     *        result is rolling-average smoothed.
+     */
+    public static int fetchBlocking(String foregroundPkg,
+                                    boolean expectActive) {
         StringBuilder diag = new StringBuilder();
         String fg = foregroundPkg;
         boolean usable = fg != null && SBoostConfig.isValidPackage(fg)
@@ -155,6 +201,17 @@ public final class FpsMeter {
             diag(diag, "fg=given:" + fg);
         }
         lastForeground = fg == null ? "" : fg;
+        if (usable && expectActive) {
+            // Games render to a SurfaceView: SurfaceFlinger layer
+            // latency is the truthful source there; gfxinfo framestats
+            // of the game activity reported 0/1 on device.
+            int sf = fetchSurfaceFlingerLayers(fg, diag);
+            if (isPlausible(sf, true)) {
+                lastSource = "sf-layer-latency";
+                lastDiagnostics = diag.toString();
+                return smooth(fg, sf);
+            }
+        }
         if (usable) {
             RootShell.Result r = RootShell.run(
                     "dumpsys gfxinfo " + fg + " framestats 2>/dev/null",
@@ -162,10 +219,10 @@ public final class FpsMeter {
             int fps = r.ok() ? parseFramestats(r.output, System.nanoTime()) : -1;
             diag(diag, "framestats=" + fps + "(exit" + r.exitCode
                     + ",len" + r.output.length() + ")");
-            if (fps > 0) {
+            if (isPlausible(fps, expectActive) && fps > 0) {
                 lastSource = "gfxinfo-framestats";
                 lastDiagnostics = diag.toString();
-                return fps;
+                return smooth(fg, fps);
             }
             // summary delta (also covers framestats==0 static screens:
             // keep trying other sources instead of reporting 0)
@@ -176,31 +233,18 @@ public final class FpsMeter {
             int sfps = summaryDeltaFps(fg, total,
                     System.currentTimeMillis());
             diag(diag, "summary=" + sfps + "(total" + total + ")");
-            if (sfps > 0) {
+            if (isPlausible(sfps, expectActive) && sfps > 0) {
                 lastSource = "gfxinfo-summary";
                 lastDiagnostics = diag.toString();
-                return sfps;
+                return smooth(fg, sfps);
             }
-            // SurfaceFlinger latency per candidate layer
-            RootShell.Result l = RootShell.run(
-                    "dumpsys SurfaceFlinger --list 2>/dev/null", 6000);
-            java.util.List<String> layers = l.ok()
-                    ? pickLayers(l.output, fg) : new ArrayList<String>();
-            diag(diag, "layers=" + layers.size());
-            for (String layer : layers) {
-                RootShell.Result lr = RootShell.run(
-                        "dumpsys SurfaceFlinger --latency \""
-                        + layer + "\" 2>/dev/null | head -90", 6000);
-                int lfps = lr.ok()
-                        ? parseSurfaceFlingerLatency(lr.output) : -1;
-                diag(diag, "sf-layer=" + lfps);
-                if (lfps > 0) {
-                    lastSource = "sf-layer-latency";
-                    lastDiagnostics = diag.toString();
-                    return lfps;
-                }
+            int lfps = fetchSurfaceFlingerLayers(fg, diag);
+            if (isPlausible(lfps, expectActive) && lfps > 0) {
+                lastSource = "sf-layer-latency";
+                lastDiagnostics = diag.toString();
+                return smooth(fg, lfps);
             }
-            if (fps == 0) { // genuinely static foreground screen
+            if (fps == 0 && !expectActive) { // genuinely static foreground screen
                 lastSource = "gfxinfo-framestats";
                 lastDiagnostics = diag.toString();
                 return 0;
@@ -230,6 +274,26 @@ public final class FpsMeter {
         }
         lastSource = "none";
         lastDiagnostics = diag.toString();
+        return -1;
+    }
+
+    /** SurfaceFlinger --latency over candidate layers, best first. */
+    private static int fetchSurfaceFlingerLayers(String fg,
+                                                 StringBuilder diag) {
+        RootShell.Result l = RootShell.run(
+                "dumpsys SurfaceFlinger --list 2>/dev/null", 6000);
+        java.util.List<String> layers = l.ok()
+                ? pickLayers(l.output, fg) : new ArrayList<String>();
+        diag(diag, "layers=" + layers.size());
+        for (String layer : layers) {
+            RootShell.Result lr = RootShell.run(
+                    "dumpsys SurfaceFlinger --latency \""
+                    + layer + "\" 2>/dev/null | head -90", 6000);
+            int lfps = lr.ok()
+                    ? parseSurfaceFlingerLatency(lr.output) : -1;
+            diag(diag, "sf-layer=" + lfps);
+            if (lfps > 2) return lfps;
+        }
         return -1;
     }
 

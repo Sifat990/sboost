@@ -5,7 +5,7 @@
 #  - thermal protection is NEVER touched or disabled
 #  - performance governor is NEVER locked; schedutil stays in charge
 
-SBOOST_VERSION="v0.1.7"
+SBOOST_VERSION="v0.1.9"
 SBOOST_DATA="${SBOOST_DATA_OVERRIDE:-/data/adb/sboost}"
 SBOOST_CONFIG="$SBOOST_DATA/config.conf"
 SBOOST_STATE="$SBOOST_DATA/state.conf"
@@ -49,6 +49,10 @@ sb_log() {
 #   game_heads_up=0|1      (v0.1.7, default 1: block heads-up in games)
 #   game_overlay=0|1       (v0.1.7, default 1: auto-show overlay in games)
 #   game.<pkg>=1           (Game Mode game list)
+#   ram_boost_auto=0|1     (v0.1.9, default 0: periodic RAM Boost)
+#   ram_boost_interval_min=5|10|15|30 (v0.1.9, default 10)
+#   fps_lock=0|1           (v0.1.9, default 0: refresh+perf held)
+#   fps_lock_hz=N          (v0.1.9, chosen refresh rate)
 #   app.<package.name>=performance|balanced
 CFG_MASTER_MODE="smart"
 CFG_BASE_MODE="balanced"
@@ -67,6 +71,10 @@ CFG_CHARGE_LIMIT="100"
 CFG_GAME_MODE="1"
 CFG_GAME_HEADS_UP="1"
 CFG_GAME_OVERLAY="1"
+CFG_RAM_BOOST_AUTO="0"
+CFG_RAM_BOOST_INTERVAL_MIN="10"
+CFG_FPS_LOCK="0"
+CFG_FPS_LOCK_HZ="0"
 
 sb_load_config() {
     CFG_MASTER_MODE="smart"
@@ -86,6 +94,10 @@ sb_load_config() {
     CFG_GAME_MODE="1"
     CFG_GAME_HEADS_UP="1"
     CFG_GAME_OVERLAY="1"
+    CFG_RAM_BOOST_AUTO="0"
+    CFG_RAM_BOOST_INTERVAL_MIN="10"
+    CFG_FPS_LOCK="0"
+    CFG_FPS_LOCK_HZ="0"
     [ -f "$SBOOST_CONFIG" ] || return 0
     while IFS='=' read -r _k _v; do
         case "$_k" in
@@ -129,6 +141,19 @@ sb_load_config() {
                 case "$_v" in 0|1) CFG_GAME_HEADS_UP="$_v" ;; esac ;;
             game_overlay)
                 case "$_v" in 0|1) CFG_GAME_OVERLAY="$_v" ;; esac ;;
+            ram_boost_auto)
+                case "$_v" in 0|1) CFG_RAM_BOOST_AUTO="$_v" ;; esac ;;
+            ram_boost_interval_min)
+                case "$_v" in 5|10|15|30)
+                    CFG_RAM_BOOST_INTERVAL_MIN="$_v" ;; esac ;;
+            fps_lock)
+                case "$_v" in 0|1) CFG_FPS_LOCK="$_v" ;; esac ;;
+            fps_lock_hz)
+                case "$_v" in ''|*[!0-9]*) ;;
+                    *) if [ "$_v" -ge 24 ] && [ "$_v" -le 360 ]; then
+                           CFG_FPS_LOCK_HZ="$_v"
+                       fi ;;
+                esac ;;
         esac
     done < "$SBOOST_CONFIG"
 }
@@ -164,6 +189,10 @@ charge_limit=100
 game_mode=1
 game_heads_up=1
 game_overlay=1
+ram_boost_auto=0
+ram_boost_interval_min=10
+fps_lock=0
+fps_lock_hz=0
 app.ai.antigem=performance
 EOF
         chmod 644 "$SBOOST_CONFIG" 2>/dev/null
@@ -434,16 +463,62 @@ sb_bytes_to_mb() {
 # one settings read; writes only on mismatch. Called by the watcher
 # about once a minute.
 sb_apply_peak_refresh() {
-    [ "$CFG_PEAK_REFRESH" = "1" ] || return 0
-    case "$CFG_PEAK_REFRESH_HZ" in ''|0|*[!0-9]*) return 0 ;; esac
+    _hz="$CFG_PEAK_REFRESH_HZ"
+    if [ "$CFG_FPS_LOCK" = "1" ]; then
+        case "$CFG_FPS_LOCK_HZ" in ''|0|*[!0-9]*) ;;
+            *) _hz="$CFG_FPS_LOCK_HZ" ;;
+        esac
+    elif [ "$CFG_PEAK_REFRESH" != "1" ]; then
+        return 0
+    fi
+    case "$_hz" in ''|0|*[!0-9]*) return 0 ;; esac
     _cur=$(settings get system peak_refresh_rate 2>/dev/null)
     case "$_cur" in
-        "$CFG_PEAK_REFRESH_HZ"|"$CFG_PEAK_REFRESH_HZ".0|"$CFG_PEAK_REFRESH_HZ".00)
-            return 0 ;;
+        "$_hz"|"$_hz".0|"$_hz".00) return 0 ;;
     esac
-    settings put system peak_refresh_rate "$CFG_PEAK_REFRESH_HZ.0" 2>/dev/null
-    settings put system min_refresh_rate "$CFG_PEAK_REFRESH_HZ.0" 2>/dev/null
-    sb_log "peak_refresh: locked display at ${CFG_PEAK_REFRESH_HZ}Hz (was ${_cur:-unset})"
+    settings put system peak_refresh_rate "$_hz.0" 2>/dev/null
+    settings put system min_refresh_rate "$_hz.0" 2>/dev/null
+    sb_log "peak_refresh: locked display at ${_hz}Hz (was ${_cur:-unset})"
+}
+
+# ------------------------------------------------- RAM Boost (v0.1.9)
+# Kill background apps (am kill-all never touches the foreground
+# app) + drop page caches. Logs freed MB from MemAvailable delta.
+sb_mem_available_kb() {
+    awk '/^MemAvailable:/ {print $2}' /proc/meminfo 2>/dev/null
+}
+
+sb_ram_boost() {
+    _before=$(sb_mem_available_kb)
+    am kill-all >/dev/null 2>&1
+    sync 2>/dev/null
+    echo 3 > /proc/sys/vm/drop_caches 2>/dev/null
+    _after=$(sb_mem_available_kb)
+    case "$_before" in ''|*[!0-9]*) _before=0 ;; esac
+    case "$_after" in ''|*[!0-9]*) _after=0 ;; esac
+    _freed=$(( (_after - _before) / 1024 ))
+    [ "$_freed" -lt 0 ] && _freed=0
+    sb_log "ram_boost: ${1:-auto} freed~${_freed}MB"
+    echo "$_freed"
+}
+
+# Pure decision: sb_ram_boost_due auto safe gaming socC battC
+#   last_epoch now_epoch interval_min -> 1 (run) / 0 (skip)
+sb_ram_boost_due() {
+    [ "$1" = "1" ] || { echo 0; return 0; }
+    [ "$2" = "1" ] && { echo 0; return 0; }
+    [ "$3" = "1" ] && { echo 0; return 0; }
+    case "$4" in ''|*[!0-9-]*) ;; *) [ "$4" -ge 75 ] && { echo 0; return 0; } ;; esac
+    case "$5" in ''|*[!0-9-]*) ;; *) [ "$5" -ge 45 ] && { echo 0; return 0; } ;; esac
+    _last="$6"; _now="$7"; _mins="$8"
+    case "$_last" in ''|*[!0-9]*) _last=0 ;; esac
+    case "$_now" in ''|*[!0-9]*) echo 0; return 0 ;; esac
+    case "$_mins" in 5|10|15|30) ;; *) _mins=10 ;; esac
+    if [ $(( _now - _last )) -ge $(( _mins * 60 )) ]; then
+        echo 1
+    else
+        echo 0
+    fi
 }
 
 # 1 if battery status is Charging (read-only; thermal charging

@@ -53,8 +53,25 @@ right-to-left. Log output stays English (it is diagnostics). Translations
 are community-quality and not yet native-speaker reviewed — corrections
 are welcome.
 
-## Features (v0.1.8)
+## Features (v0.1.9)
 
+- **System Apps tab** — system + user apps (icon/name/package/size/
+  state, search, All/System/User/Disabled filters). **Export APK**
+  to `Download/SBoost/`, **Disable/Enable**, **Uninstall** for this
+  user (reversible, confirm dialogs). **Protected apps** (SystemUI,
+  Settings, Phone, PackageInstaller, PermissionController, Play
+  services core, KernelSU/Magisk, SBoost, your launcher and
+  keyboard, core providers) show **no disable/uninstall button** —
+  export only.
+- **RAM Boost** — button in the RAM card frees background apps +
+  caches and shows freed MB; **Automatic** mode every 5/10/15/30
+  minutes (opt-in, default OFF; skipped while gaming or hot).
+- **FPS Lock** (opt-in) — holds your chosen refresh rate +
+  Performance to reduce FPS drops. Honest limit: it stabilises FPS,
+  it cannot force a game to a fixed FPS.
+- **Live network speed** (↓/↑) in the Network card, **ROM badge**
+  in the header (auto-detected: MistOS/LineageOS/Evolution X/…),
+  **animated section icons**, overlay auto-hides over SBoost itself.
 - **Game Mode** — add your games (Dashboard → Game Mode; suggested
   games first). Entering a listed game forces Performance + peak
   refresh rate, **blocks heads-up notifications** so pop-ups never
