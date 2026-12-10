@@ -11,6 +11,7 @@ MODDIR="${0%/*}"
 # before boot_completed, before the settle delay, before everything.
 mkdir -p /data/adb/sboost 2>/dev/null
 sb_charge_restore "boot"
+sb_game_restore_boot
 
 _i=0
 while [ "$(getprop sys.boot_completed 2>/dev/null)" != "1" ] && [ $_i -lt 60 ]; do

@@ -1,5 +1,33 @@
 # SBoost AI Changelog
 
+## v0.1.7 (2026-12-10) — Game Mode + FPS fix + device info + extreme UI
+- **Game Mode**: add games manually (suggested games first); entering a
+  listed game forces Performance + peak refresh rate, blocks heads-up
+  notifications (Game Turbo style, previous setting restored exactly
+  on exit/boot/uninstall), auto-shows the overlay (stopped on exit only
+  if Game Mode started it). Thermal guard still applies. Config:
+  `game_mode`, `game_heads_up`, `game_overlay`, `game.<pkg>=1`.
+- **FPS fix**: root cause found — in Always Performance the watcher
+  never recorded the foreground package, so FPS queries targeted
+  nothing. Watcher now always tracks foreground when Smart/Game Mode
+  needs it and keeps state.conf fresh; the app also resolves the
+  foreground package itself (cgroup → dumpsys activity/window) and
+  logs per-source diagnostics (`fps: source=... fg=... framestats=...`)
+  so any remaining device issue is pinpointable from the log. Overlay
+  FPS now updates every 1s in-game. More sources: multiple
+  SurfaceFlinger layers, DRM fps nodes.
+- **Device info grid** on the dashboard: Battery (%/temp/state),
+  Network (Wi-Fi Mbps + signal dBm/% or mobile 4G/5G + signal),
+  Thermal (CPU/GPU/battery temps + cool/warm/hot), Display (GPU model,
+  resolution, current Hz), RAM and Storage animated ring gauges.
+- **Extreme UI**: animated ring gauges, FPS speedometer arc gauge with
+  color zones, live scrolling history graphs (FPS/CPU temp/RAM,
+  gradient fill, capped points), glassmorphism cards, hero shine sweep,
+  tab/card entrance motion, pulsing status chips, gradient big
+  numbers, animated battery wave bar, mode-card selected glow,
+  overlay pill pulse. Animations only while visible; light on 4GB RAM.
+  App 0.1.7 (versionCode 8). **Not yet device-tested.**
+
 ## v0.1.6 (2026-12-10) — charging bypass/limit + premium UI redesign
 - **Charging bypass** (opt-in, default OFF): while plugged in, charging
   is paused via the kernel charge-control node (input_suspend /

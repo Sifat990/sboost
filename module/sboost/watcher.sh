@@ -29,7 +29,7 @@ echo $$ > "$SBOOST_PID" 2>/dev/null
 sb_log "watcher: started (pid $$, $SBOOST_VERSION)"
 
 # on exit, charging must be handed back enabled (bypass/limit safety)
-trap 'sb_charge_restore "watcher exit"; sb_log "watcher: stopped"; rm -f "$SBOOST_PID" 2>/dev/null; exit 0' TERM INT
+trap 'sb_game_exit "watcher exit"; sb_charge_restore "watcher exit"; sb_log "watcher: stopped"; rm -f "$SBOOST_PID" 2>/dev/null; exit 0' TERM INT
 
 _applied=""
 _cfg_mtime=""
@@ -38,6 +38,7 @@ _guard="none"
 _loops=0
 _boot_ok_marked=0
 _was_charging=0
+_state_fg="__init__"
 
 while true; do
     _loops=$(( _loops + 1 ))
@@ -53,7 +54,7 @@ while true; do
     if [ "$_mt" != "$_cfg_mtime" ]; then
         _cfg_mtime="$_mt"
         sb_load_config
-        sb_log "watcher: config loaded master_mode=$CFG_MASTER_MODE base_mode=$CFG_BASE_MODE zram_size_gb=$CFG_ZRAM_SIZE_GB bg_cleanup=$CFG_BG_CLEANUP peak_refresh=$CFG_PEAK_REFRESH/${CFG_PEAK_REFRESH_HZ}Hz"
+        sb_log "watcher: config loaded master_mode=$CFG_MASTER_MODE base_mode=$CFG_BASE_MODE zram_size_gb=$CFG_ZRAM_SIZE_GB bg_cleanup=$CFG_BG_CLEANUP peak_refresh=$CFG_PEAK_REFRESH/${CFG_PEAK_REFRESH_HZ}Hz game_mode=$CFG_GAME_MODE"
         _applied=""
         # config changed: enforce bypass/limit immediately (toggle
         # off must resume charging without waiting for the cycle)
@@ -63,6 +64,27 @@ while true; do
     _desired=""
     _guard="none"
     _fg=""
+    _game_action="none"
+    _safe=0
+    sb_safe_mode_active && _safe=1
+    # foreground is needed for Smart mode AND Game Mode (v0.1.7).
+    # Previously Always Performance never recorded it, which broke
+    # the app FPS meter (queries targeted nothing).
+    if [ "$CFG_MASTER_MODE" = "smart" ] || { [ "$CFG_GAME_MODE" = "1" ] && sb_has_games; }; then
+        sb_foreground_pkg >/dev/null
+        _fg="$SB_FG_RESULT"
+        if [ "$_fg" != "$_last_fg" ]; then
+            _last_fg="$_fg"
+            [ -n "$_fg" ] && sb_log "watcher: foreground=$_fg"
+        fi
+    fi
+    _is_game=0
+    [ -n "$_fg" ] && sb_is_game "$_fg" && _is_game=1
+    _game_action=$(sb_game_decide "$CFG_GAME_MODE" "$_safe" "$_is_game" "$SB_GAME_PKG" "$_fg")
+    case "$_game_action" in
+        enter) sb_game_enter "$_fg" ;;
+        exit)  sb_game_exit "left game" ;;
+    esac
 
     if sb_safe_mode_active; then
         _desired="balanced"
@@ -86,13 +108,7 @@ while true; do
                 ;;
             balanced) _desired="balanced" ;;
             battery)  _desired="battery" ;;
-            *) # smart
-                sb_foreground_pkg >/dev/null
-                _fg="$SB_FG_RESULT"
-                if [ "$_fg" != "$_last_fg" ]; then
-                    _last_fg="$_fg"
-                    [ -n "$_fg" ] && sb_log "watcher: foreground=$_fg"
-                fi
+            *) # smart (foreground already detected above)
                 _prof=""
                 [ -n "$_fg" ] && _prof=$(sb_app_profile "$_fg")
                 case "$_prof" in
@@ -111,6 +127,13 @@ while true; do
             _guard="charging_boost"
         fi
 
+        # Game Mode: peak performance while in a listed game
+        # (thermal guard below can still step it down when hot)
+        if [ "$SB_GAME_ACTIVE" = "1" ]; then
+            _desired="performance"
+            _guard="game_mode"
+        fi
+
         if [ "$_desired" = "performance" ]; then
             sb_thermal_guard >/dev/null
             if [ "$SB_THERMAL_RESULT" = "1" ]; then
@@ -120,11 +143,17 @@ while true; do
         fi
     fi
 
-    if [ "$_desired" != "$_applied" ]; then
+    if [ "$_desired" != "$_applied" ] || [ "$_game_action" = "enter" ] || [ "$_game_action" = "exit" ]; then
         sb_log "watcher: mode=$CFG_MASTER_MODE fg=${_fg:-none} guard=$_guard -> $_desired"
         sb_apply_profile "$_desired"
         _applied="$_desired"
-        sb_write_state "$_desired" "$CFG_MASTER_MODE" "$_guard" "$_fg"
+        _state_fg="$_fg"
+        sb_write_state "$_desired" "$CFG_MASTER_MODE" "$_guard" "$_fg" "$SB_GAME_ACTIVE" "$SB_GAME_PKG"
+    elif [ "$_fg" != "$_state_fg" ]; then
+        # foreground changed, profile same: keep state.conf fresh so
+        # the app FPS meter targets the real foreground app
+        _state_fg="$_fg"
+        sb_write_state "$_desired" "$CFG_MASTER_MODE" "$_guard" "$_fg" "$SB_GAME_ACTIVE" "$SB_GAME_PKG"
     fi
 
     # charging priority tiers: apply while charging (checked every
@@ -137,6 +166,7 @@ while true; do
         elif [ "$_was_charging" = "1" ]; then
             sb_restore_charge_tiers
             _was_charging=0
+_state_fg="__init__"
         fi
     fi
 

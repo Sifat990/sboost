@@ -6,7 +6,7 @@ import java.util.List;
 /**
  * Live FPS measurement for the foreground app.
  *
- * Sources, in order (v0.1.6 - his MistOS build returned nothing from
+ * Sources, in order (v0.1.7 - his MistOS build returned nothing from
  * the first two, so more were added; lastSource records the winner
  * and the app logs it once so device support is diagnosable):
  *  1. `dumpsys gfxinfo <pkg> framestats` FrameCompleted column
@@ -33,52 +33,203 @@ public final class FpsMeter {
     private static long lastSummaryFrames = -1;
     private static long lastSummaryAtMs = 0;
 
+    /** Per-attempt diagnostics for the log (v0.1.7). */
+    public static volatile String lastDiagnostics = "";
+    public static volatile String lastForeground = "";
+
+    private static void diag(StringBuilder sb, String s) {
+        if (sb.length() > 0) sb.append(' ');
+        sb.append(s);
+    }
+
+    /** Parse foreground package from dumpsys activity/window output. */
+    public static String parseForeground(String out) {
+        if (out == null) return "";
+        java.util.regex.Pattern[] pats = {
+            java.util.regex.Pattern.compile(
+                "topResumedActivity=ActivityRecord\\{[^}]*? ([a-zA-Z][\\w.]*)/"),
+            java.util.regex.Pattern.compile(
+                "mResumedActivity: ActivityRecord\\{[^}]*? ([a-zA-Z][\\w.]*)/"),
+            java.util.regex.Pattern.compile(
+                "ResumedActivity: ActivityRecord\\{[^}]*? ([a-zA-Z][\\w.]*)/"),
+            java.util.regex.Pattern.compile(
+                "mCurrentFocus=Window\\{[^}]*? ([a-zA-Z][\\w.]*)/"),
+            java.util.regex.Pattern.compile(
+                "mFocusedApp=ActivityRecord\\{[^}]*? ([a-zA-Z][\\w.]*)/"),
+            java.util.regex.Pattern.compile(
+                "ACTIVITY ([a-zA-Z][\\w.]*)/"),
+        };
+        for (java.util.regex.Pattern pat : pats) {
+            java.util.regex.Matcher m = pat.matcher(out);
+            if (m.find() && SBoostConfig.isValidPackage(m.group(1))) {
+                return m.group(1);
+            }
+        }
+        return "";
+    }
+
+    /**
+     * Resolve the real foreground package via root. This was the
+     * prime FPS bug: in Always Performance the watcher never wrote
+     * foreground= to state.conf, so FPS queries targeted nothing.
+     */
+    public static String resolveForegroundBlocking(StringBuilder diag) {
+        String cmd =
+            "for cg in /dev/cpuctl/top-app/cgroup.procs "
+            + "/sys/fs/cgroup/top-app/cgroup.procs "
+            + "/dev/stune/top-app/cgroup.procs; do "
+            + "if [ -f \"$cg\" ]; then pid=$(head -n1 \"$cg\"); "
+            + "tr '\\0' ' ' < /proc/$pid/cmdline 2>/dev/null | cut -d' ' -f1; "
+            + "break; fi; done; echo ---ACT---; "
+            + "dumpsys activity activities 2>/dev/null | grep -m2 -E "
+            + "'topResumedActivity|mResumedActivity|ResumedActivity'; "
+            + "echo ---WIN---; "
+            + "dumpsys window windows 2>/dev/null | grep -m2 -E "
+            + "'mCurrentFocus|mFocusedApp'";
+        RootShell.Result r = RootShell.run(cmd, 8000);
+        if (!r.ok() && r.output.isEmpty()) {
+            diag(diag, "fg=resolve-failed");
+            return "";
+        }
+        // cgroup cmdline is the first line, may carry :process suffix
+        for (String raw : r.output.split("\n")) {
+            String line = raw.trim();
+            if (line.equals("---ACT---")) break;
+            String pkg = line.split(":")[0].trim();
+            if (SBoostConfig.isValidPackage(pkg)) {
+                diag(diag, "fg=cgroup:" + pkg);
+                return pkg;
+            }
+        }
+        String pkg = parseForeground(r.output);
+        diag(diag, pkg.isEmpty() ? "fg=unresolved" : "fg=dumpsys:" + pkg);
+        return pkg;
+    }
+
+    /** Candidate SurfaceFlinger layers for a package, best first. */
+    public static java.util.List<String> pickLayers(String listOut, String pkg) {
+        java.util.List<String> out = new ArrayList<>();
+        if (listOut == null || pkg == null) return out;
+        for (String raw : listOut.split("\n")) {
+            String line = raw.trim();
+            if (line.isEmpty() || !line.contains(pkg)) continue;
+            if (line.contains("\"") || line.contains("$")
+                    || line.contains("`") || line.contains("\\")
+                    || line.contains(";")) continue;
+            // SurfaceView (game render surface) first
+            if (line.startsWith("SurfaceView")) out.add(0, line);
+            else out.add(line);
+            if (out.size() >= 4) break;
+        }
+        return out;
+    }
+
+    /** Parse a plain integer FPS node value, -1 if implausible. */
+    public static int parseFpsNode(String out) {
+        if (out == null) return -1;
+        for (String raw : out.split("\n")) {
+            String line = raw.trim();
+            if (line.isEmpty()) continue;
+            try {
+                double v = Double.parseDouble(line.split("\\s+")[0]);
+                int fps = (int) Math.round(v);
+                return (fps >= 0 && fps <= 300) ? fps : -1;
+            } catch (NumberFormatException e) {
+                return -1;
+            }
+        }
+        return -1;
+    }
+
     /** Blocking root fetch. Call from a background thread. -1 = unavailable. */
     public static int fetchBlocking(String foregroundPkg) {
-        boolean havePkg = foregroundPkg != null
-                && SBoostConfig.isValidPackage(foregroundPkg);
-        if (havePkg) {
+        StringBuilder diag = new StringBuilder();
+        String fg = foregroundPkg;
+        boolean usable = fg != null && SBoostConfig.isValidPackage(fg)
+                && !"com.sifat.sboost".equals(fg);
+        if (!usable) {
+            fg = resolveForegroundBlocking(diag);
+            usable = SBoostConfig.isValidPackage(fg)
+                    && !"com.sifat.sboost".equals(fg);
+        } else {
+            diag(diag, "fg=given:" + fg);
+        }
+        lastForeground = fg == null ? "" : fg;
+        if (usable) {
             RootShell.Result r = RootShell.run(
-                    "dumpsys gfxinfo " + foregroundPkg + " framestats 2>/dev/null",
+                    "dumpsys gfxinfo " + fg + " framestats 2>/dev/null",
                     6000);
-            if (r.ok()) {
-                int fps = parseFramestats(r.output, System.nanoTime());
-                if (fps >= 0) { lastSource = "gfxinfo-framestats"; return fps; }
+            int fps = r.ok() ? parseFramestats(r.output, System.nanoTime()) : -1;
+            diag(diag, "framestats=" + fps + "(exit" + r.exitCode
+                    + ",len" + r.output.length() + ")");
+            if (fps > 0) {
+                lastSource = "gfxinfo-framestats";
+                lastDiagnostics = diag.toString();
+                return fps;
             }
-            // summary delta: total frames rendered since last call
+            // summary delta (also covers framestats==0 static screens:
+            // keep trying other sources instead of reporting 0)
             RootShell.Result s = RootShell.run(
-                    "dumpsys gfxinfo " + foregroundPkg + " 2>/dev/null"
+                    "dumpsys gfxinfo " + fg + " 2>/dev/null"
                     + " | grep -m1 'Total frames rendered'", 6000);
-            if (s.ok()) {
-                long total = parseTotalFrames(s.output);
-                long nowMs = System.currentTimeMillis();
-                int fps = summaryDeltaFps(foregroundPkg, total, nowMs);
-                if (fps >= 0) { lastSource = "gfxinfo-summary"; return fps; }
+            long total = s.ok() ? parseTotalFrames(s.output) : -1;
+            int sfps = summaryDeltaFps(fg, total,
+                    System.currentTimeMillis());
+            diag(diag, "summary=" + sfps + "(total" + total + ")");
+            if (sfps > 0) {
+                lastSource = "gfxinfo-summary";
+                lastDiagnostics = diag.toString();
+                return sfps;
             }
-            // SurfaceFlinger latency for the app's own layer
+            // SurfaceFlinger latency per candidate layer
             RootShell.Result l = RootShell.run(
-                    "dumpsys SurfaceFlinger --list 2>/dev/null"
-                    + " | grep -i -m1 " + foregroundPkg, 6000);
-            if (l.ok()) {
-                String layer = pickLayerName(l.output, foregroundPkg);
-                if (layer != null) {
-                    RootShell.Result lr = RootShell.run(
-                            "dumpsys SurfaceFlinger --latency \""
-                            + layer + "\" 2>/dev/null | head -80", 6000);
-                    if (lr.ok()) {
-                        int fps = parseSurfaceFlingerLatency(lr.output);
-                        if (fps >= 0) { lastSource = "sf-layer-latency"; return fps; }
-                    }
+                    "dumpsys SurfaceFlinger --list 2>/dev/null", 6000);
+            java.util.List<String> layers = l.ok()
+                    ? pickLayers(l.output, fg) : new ArrayList<String>();
+            diag(diag, "layers=" + layers.size());
+            for (String layer : layers) {
+                RootShell.Result lr = RootShell.run(
+                        "dumpsys SurfaceFlinger --latency \""
+                        + layer + "\" 2>/dev/null | head -90", 6000);
+                int lfps = lr.ok()
+                        ? parseSurfaceFlingerLatency(lr.output) : -1;
+                diag(diag, "sf-layer=" + lfps);
+                if (lfps > 0) {
+                    lastSource = "sf-layer-latency";
+                    lastDiagnostics = diag.toString();
+                    return lfps;
                 }
             }
+            if (fps == 0) { // genuinely static foreground screen
+                lastSource = "gfxinfo-framestats";
+                lastDiagnostics = diag.toString();
+                return 0;
+            }
+        }
+        // DRM fps nodes (some vendor kernels expose current fps)
+        RootShell.Result d = RootShell.run(
+                "for n in /sys/class/drm/card0-DSI-1/fps "
+                + "/sys/class/drm/card0/fps /sys/kernel/debug/dri/0/fps; do "
+                + "[ -f \"$n\" ] && cat \"$n\" 2>/dev/null && break; done",
+                4000);
+        int dfps = d.ok() ? parseFpsNode(d.output) : -1;
+        diag(diag, "drm=" + dfps);
+        if (dfps > 0) {
+            lastSource = "drm-node";
+            lastDiagnostics = diag.toString();
+            return dfps;
         }
         RootShell.Result r = RootShell.run(
-                "dumpsys SurfaceFlinger --latency 2>/dev/null | head -80", 6000);
-        if (r.ok()) {
-            int fps = parseSurfaceFlingerLatency(r.output);
-            if (fps >= 0) { lastSource = "sf-latency"; return fps; }
+                "dumpsys SurfaceFlinger --latency 2>/dev/null | head -90", 6000);
+        int fps = r.ok() ? parseSurfaceFlingerLatency(r.output) : -1;
+        diag(diag, "sf-bare=" + fps);
+        if (fps > 0) {
+            lastSource = "sf-latency";
+            lastDiagnostics = diag.toString();
+            return fps;
         }
         lastSource = "none";
+        lastDiagnostics = diag.toString();
         return -1;
     }
 
@@ -198,7 +349,7 @@ public final class FpsMeter {
             if (f.length < 3) continue;
             try {
                 long present = Long.parseLong(f[1]);
-                if (present <= 0) continue;
+                if (present <= 0 || present > 9_000_000_000_000_000L) continue;
                 if (prev > 0 && present > prev) {
                     double ms = (present - prev) / 1_000_000.0;
                     if (ms > 1 && ms < 200) {

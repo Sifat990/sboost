@@ -52,6 +52,15 @@ public class OverlayService extends Service {
         handler = new Handler(Looper.getMainLooper());
         handler.post(uiTick);
         new Thread(rootLoop, "sboost-overlay-root").start();
+        new Thread(fpsLoop, "sboost-overlay-fps").start();
+        // animated accent: gentle alpha pulse on the pill
+        android.animation.ObjectAnimator pulse =
+                android.animation.ObjectAnimator.ofFloat(
+                        pill, "alpha", 1f, 0.82f);
+        pulse.setDuration(1600);
+        pulse.setRepeatCount(android.animation.ValueAnimator.INFINITE);
+        pulse.setRepeatMode(android.animation.ValueAnimator.REVERSE);
+        pulse.start();
         return START_STICKY;
     }
 
@@ -182,11 +191,38 @@ public class OverlayService extends Service {
                             + "echo ---END---";
                     RootShell.Result r = RootShell.run(cmd, 8000);
                     if (r.ok()) parseRootOutput(r.output);
-                    int fps = FpsMeter.fetchBlocking(foregroundPkg);
-                    fpsText = (fps >= 0 ? fps : "—") + " FPS";
                 } catch (Exception ignored) {
                 }
                 try { Thread.sleep(3000); } catch (InterruptedException e) { return; }
+            }
+        }
+    };
+
+    private volatile String lastFpsDiagLogged = "";
+
+    /** FPS every 1s so the in-game overlay feels live. */
+    private final Runnable fpsLoop = new Runnable() {
+        @Override
+        public void run() {
+            while (running) {
+                try {
+                    int fps = FpsMeter.fetchBlocking(foregroundPkg);
+                    fpsText = (fps >= 0 ? fps : "—") + " FPS";
+                    String key = FpsMeter.lastSource + "|"
+                            + FpsMeter.lastForeground;
+                    if (!key.equals(lastFpsDiagLogged)) {
+                        lastFpsDiagLogged = key;
+                        RootShell.run("echo \"$(date '+%Y-%m-%d %H:%M:%S') "
+                                + "fps(overlay): source="
+                                + FpsMeter.lastSource + " "
+                                + FpsMeter.lastDiagnostics + "\" >> "
+                                + SBoostConfig.LOG_PATH + " 2>/dev/null",
+                                4000);
+                    }
+                } catch (Exception ignored) {
+                }
+                try { Thread.sleep(1000); }
+                catch (InterruptedException e) { return; }
             }
         }
     };
@@ -199,6 +235,9 @@ public class OverlayService extends Service {
                     modeText = prettyProfile(this, line.substring(16).trim());
                 } else if (line.startsWith("foreground=")) {
                     foregroundPkg = line.substring(11).trim();
+                } else if (line.startsWith("game_active=")
+                        && "1".equals(line.substring(12).trim())) {
+                    modeText = "🎮 " + modeText;
                 }
             }
         }

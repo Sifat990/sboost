@@ -24,6 +24,8 @@ javac -encoding UTF-8 -d "$OUT" "$OUT/stub/android/util/Base64.java" \
   app/src/com/sifat/sboost/ProcList.java \
   app/src/com/sifat/sboost/ChargeMath.java \
   app/src/com/sifat/sboost/ChargeControl.java \
+  app/src/com/sifat/sboost/DeviceInfo.java \
+  app/src/com/sifat/sboost/GameMode.java \
   tests/TestMain.java
 java -cp "$OUT" TestMain
 
@@ -95,6 +97,31 @@ sb_charge_restore "test"; chk "enabled resume=1" "$(cat $OUT/fakeps/charging_ena
 SB_CHARGE_CANDIDATES="$OUT/fakeps/nope:suspend"
 _SB_CHARGE_DETECTED=0
 if sb_charge_detect; then chk "unsupported detect" "found" "none"; else chk "unsupported detect" "none" "none"; fi
+# ---- game mode decide (shell mirror) ----
+chk "game enter" "$(sb_game_decide 1 0 1 "" com.game.x)" "enter"
+chk "game stay" "$(sb_game_decide 1 0 1 com.game.x com.game.x)" "stay"
+chk "game switch" "$(sb_game_decide 1 0 1 com.game.x com.game.y)" "enter"
+chk "game exit leave" "$(sb_game_decide 1 0 0 com.game.x com.other)" "exit"
+chk "game exit disabled" "$(sb_game_decide 0 0 1 com.game.x com.game.x)" "exit"
+chk "game exit safe" "$(sb_game_decide 1 1 1 com.game.x com.game.x)" "exit"
+chk "game none" "$(sb_game_decide 1 0 0 "" com.other)" "none"
+printf "game_mode=0\ngame_heads_up=0\ngame.com.game.x=1\n" > "$SBOOST_CONFIG"
+sb_load_config
+chk "cfg game mode off" "$CFG_GAME_MODE" "0"
+chk "cfg game headsup off" "$CFG_GAME_HEADS_UP" "0"
+chk "cfg game overlay default" "$CFG_GAME_OVERLAY" "1"
+if sb_is_game com.game.x; then chk "is_game yes" "yes" "yes"; else chk "is_game yes" "no" "yes"; fi
+if sb_is_game com.other.app; then chk "is_game no" "yes" "no"; else chk "is_game no" "no" "no"; fi
+if sb_has_games; then chk "has_games" "yes" "yes"; else chk "has_games" "no" "yes"; fi
+# heads-up restore at boot from saved previous value (settings is a
+# no-op stub here via PATH? just verify file cleanup + state reset)
+echo 1 > "$SBOOST_DATA/.game_prev_heads_up"
+touch "$SBOOST_DATA/.game_overlay_started"
+SB_GAME_ACTIVE=1; SB_GAME_PKG=com.game.x
+sb_game_restore_boot
+chk "boot restore clears prev" "$([ -f "$SBOOST_DATA/.game_prev_heads_up" ] && echo present || echo gone)" "gone"
+chk "boot restore clears overlay flag" "$([ -f "$SBOOST_DATA/.game_overlay_started" ] && echo present || echo gone)" "gone"
+chk "boot restore inactive" "$SB_GAME_ACTIVE" "0"
 exit $fail
-'
+' 
 echo "ALL TESTS PASS"

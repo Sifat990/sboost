@@ -7,6 +7,7 @@
 MODDIR="${0%/*}"
 if [ -f "$MODDIR/sboost/common.sh" ]; then
     . "$MODDIR/sboost/common.sh"
+    sb_game_restore_boot
     sb_charge_restore "uninstall"
 fi
 

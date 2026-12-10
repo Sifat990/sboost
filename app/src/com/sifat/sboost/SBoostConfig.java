@@ -24,6 +24,10 @@ import java.util.regex.Pattern;
  *   chargeapp.<package.name>=keep|low|block (per-app charging tier)
  *   charge_bypass=0|1 (v0.1.6, opt-in, default off: pause charging while plugged)
  *   charge_limit=70|80|85|90|100 (v0.1.6, default 100 = no limit)
+ *   game_mode=0|1 (v0.1.7, default 1; no effect until games added)
+ *   game_heads_up=0|1 (v0.1.7, default 1: block heads-up in games)
+ *   game_overlay=0|1 (v0.1.7, default 1: auto-show overlay in games)
+ *   game.<package.name>=1 (Game Mode game list)
  *   app.<package.name>=performance|balanced
  */
 public final class SBoostConfig {
@@ -51,6 +55,11 @@ public final class SBoostConfig {
     public boolean chargePriority = false;
     public boolean chargeBypass = false;
     public int chargeLimit = 100;
+    public boolean gameMode = true;
+    public boolean gameHeadsUp = true;
+    public boolean gameOverlay = true;
+    /** packages that trigger Game Mode */
+    public final java.util.LinkedHashSet<String> games = new java.util.LinkedHashSet<>();
     /** package -> keep|low|block while charging */
     public final LinkedHashMap<String, String> chargeApps = new LinkedHashMap<>();
     /** package -> profile (performance|balanced), insertion ordered */
@@ -122,6 +131,15 @@ public final class SBoostConfig {
                 case "charge_bypass":
                     c.chargeBypass = "1".equals(v);
                     break;
+                case "game_mode":
+                    c.gameMode = !"0".equals(v);
+                    break;
+                case "game_heads_up":
+                    c.gameHeadsUp = !"0".equals(v);
+                    break;
+                case "game_overlay":
+                    c.gameOverlay = !"0".equals(v);
+                    break;
                 case "charge_limit":
                     try {
                         int lim = Integer.parseInt(v);
@@ -135,6 +153,11 @@ public final class SBoostConfig {
                                 && (v.equals("keep") || v.equals("low")
                                     || v.equals("block"))) {
                             c.chargeApps.put(pkg, v);
+                        }
+                    } else if (k.startsWith("game.")) {
+                        String pkg = k.substring(5);
+                        if (isValidPackage(pkg) && "1".equals(v)) {
+                            c.games.add(pkg);
                         }
                     } else if (k.startsWith("app.")) {
                         String pkg = k.substring(4);
@@ -167,6 +190,14 @@ public final class SBoostConfig {
         sb.append("charge_bypass=").append(chargeBypass ? '1' : '0').append('\n');
         sb.append("charge_limit=").append(
                 ChargeControl.isValidLimit(chargeLimit) ? chargeLimit : 100).append('\n');
+        sb.append("game_mode=").append(gameMode ? '1' : '0').append('\n');
+        sb.append("game_heads_up=").append(gameHeadsUp ? '1' : '0').append('\n');
+        sb.append("game_overlay=").append(gameOverlay ? '1' : '0').append('\n');
+        for (String pkg : games) {
+            if (isValidPackage(pkg)) {
+                sb.append("game.").append(pkg).append("=1\n");
+            }
+        }
         for (Map.Entry<String, String> e : chargeApps.entrySet()) {
             if (isValidPackage(e.getKey())) {
                 sb.append("chargeapp.").append(e.getKey()).append('=')

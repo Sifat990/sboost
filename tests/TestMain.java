@@ -140,6 +140,86 @@ public class TestMain {
         eq(new SBoostConfig().chargeBypass,false,"cfg bypass default off");
         eq(new SBoostConfig().chargeLimit,100,"cfg limit default 100");
 
+
+        // ---- Game Mode decide + heads-up restore
+        eq(GameMode.decide(true,false,true,"","com.game.x"),"enter","game enter");
+        eq(GameMode.decide(true,false,true,"com.game.x","com.game.x"),"stay","game stay");
+        eq(GameMode.decide(true,false,true,"com.game.x","com.game.y"),"enter","game switch");
+        eq(GameMode.decide(true,false,false,"com.game.x","com.other"),"exit","game exit leave");
+        eq(GameMode.decide(false,false,true,"com.game.x","com.game.x"),"exit","game exit disabled");
+        eq(GameMode.decide(true,true,true,"com.game.x","com.game.x"),"exit","game exit safe");
+        eq(GameMode.decide(true,false,false,"","com.other"),"none","game none");
+        eq(GameMode.headsUpRestoreCommand("1"),
+            "settings put global heads_up_notifications_enabled 1","headsup restore 1");
+        eq(GameMode.headsUpRestoreCommand("0"),
+            "settings put global heads_up_notifications_enabled 0","headsup restore 0");
+        eq(GameMode.headsUpRestoreCommand("null"),
+            "settings delete global heads_up_notifications_enabled","headsup restore null");
+        eq(GameMode.headsUpRestoreCommand("junk"),
+            "settings delete global heads_up_notifications_enabled","headsup restore junk");
+
+        // ---- config game roundtrip
+        SBoostConfig cg=SBoostConfig.parse(
+            "game_mode=1\ngame_heads_up=0\ngame_overlay=1\n"
+            +"game.com.supercell.clashofclans=1\ngame.bad pkg=1\ngame.com.x.y=0\n");
+        eq(cg.gameMode,true,"cfg game on"); eq(cg.gameHeadsUp,false,"cfg game headsup off");
+        eq(cg.games.size(),1,"cfg games valid only");
+        isTrue(cg.games.contains("com.supercell.clashofclans"),"cfg game pkg");
+        eq(SBoostConfig.parse(cg.serialize()).games.size(),1,"cfg game roundtrip");
+        eq(new SBoostConfig().gameMode,true,"cfg game default on");
+        eq(new SBoostConfig().gameHeadsUp,true,"cfg headsup default on");
+
+        // ---- FPS fg parsing + layers + node
+        eq(FpsMeter.parseForeground(
+            "topResumedActivity=ActivityRecord{abc u0 com.game.x/.Main t1}"),
+            "com.game.x","fg topResumed");
+        eq(FpsMeter.parseForeground(
+            "mCurrentFocus=Window{abc u0 com.game.y/com.game.y.Main}"),
+            "com.game.y","fg currentFocus");
+        eq(FpsMeter.parseForeground("nothing"),"","fg none");
+        eq(FpsMeter.pickLayers(
+            "com.game.x/com.game.x.Main#0\nSurfaceView[com.game.x]#1\nother",
+            "com.game.x").get(0),
+            "SurfaceView[com.game.x]#1","layers surfaceview first");
+        eq(FpsMeter.parseFpsNode("60\n"),60,"fps node 60");
+        eq(FpsMeter.parseFpsNode("59.94"),60,"fps node float");
+        eq(FpsMeter.parseFpsNode("junk"),-1,"fps node junk");
+        eq(FpsMeter.parseFpsNode("9999"),-1,"fps node implausible");
+        // pending SF timestamps must not poison the average
+        StringBuilder sfp=new StringBuilder("16666666\n");
+        for(int i=0;i<30;i++){ long pp=1_000_000_000L+i*16_666_667L;
+            sfp.append(pp).append(' ').append(pp).append(' ').append(pp).append('\n'); }
+        sfp.append("9223372036854775807 9223372036854775807 9223372036854775807\n");
+        eq(FpsMeter.parseSurfaceFlingerLatency(sfp.toString()),60,"sf pending skipped");
+
+        // ---- DeviceInfo parsers
+        eq(DeviceInfo.rssiPercent(-50),100,"rssi -50");
+        eq(DeviceInfo.rssiPercent(-75),50,"rssi -75");
+        eq(DeviceInfo.rssiPercent(-100),0,"rssi -100");
+        eq(DeviceInfo.mobilePercent(-70),100,"mobile -70");
+        eq(DeviceInfo.mobilePercent(-95),50,"mobile -95");
+        int[] wifi=DeviceInfo.parseWifiInfo(
+            "mWifiInfo SSID: x, Link speed: 130Mbps, RSSI: -44");
+        eq(wifi[0],130,"wifi speed"); eq(wifi[1],-44,"wifi rssi");
+        eq(DeviceInfo.parseMobileDbm("mLte=CellSignalStrengthLte: dbm=-95"),
+            -95,"mobile dbm");
+        eq(DeviceInfo.networkTypeLabel(20),"5G","net 5g");
+        eq(DeviceInfo.networkTypeLabel(13),"4G","net 4g");
+        eq(DeviceInfo.parseGpuRenderer(
+            "GLES: ARM, Mali-G57 MC2, OpenGL ES 3.2 v1.r40"),
+            "Mali-G57 MC2","gpu renderer");
+        eq(DeviceInfo.zoneTempC(62000),62,"zone milli");
+        eq(DeviceInfo.zoneTempC(620),62,"zone deci");
+        eq(DeviceInfo.zoneTempC(62),62,"zone plain");
+        eq(DeviceInfo.zoneTempC(999000),-1,"zone implausible");
+        isTrue(DeviceInfo.isGpuZone("gpu-thermal"),"gpu zone");
+        isTrue(DeviceInfo.isCpuZone("cpu-cluster0"),"cpu zone");
+        eq(DeviceInfo.thermalStateKey(50,-1,35),"thermal_cool","thermal cool");
+        eq(DeviceInfo.thermalStateKey(62,-1,36),"thermal_warm","thermal warm");
+        eq(DeviceInfo.thermalStateKey(80,-1,36),"thermal_hot","thermal hot");
+        eq(DeviceInfo.percent(50,200),25,"percent");
+        eq(DeviceInfo.formatGb(1073741824L),"1.00 GB","format gb");
+
         System.out.println("TESTS: "+pass+" pass, "+fail+" fail");
         if(fail>0) System.exit(1);
     }

@@ -4,7 +4,7 @@
 
 ui_print " "
 ui_print "  ===================================="
-ui_print "        S B o o s t   A I   v0.1.5"
+ui_print "        S B o o s t   A I   v0.1.7"
 ui_print "     Smart performance for 4GB RAM"
 ui_print "  ===================================="
 ui_print " "
@@ -12,7 +12,7 @@ ui_print "  - Per-app boost: select apps, get"
 ui_print "    Performance only where you want it"
 ui_print "  - Always Performance mode with"
 ui_print "    thermal + battery safety guards"
-ui_print "  - FPS monitor, peak refresh-rate"
+ui_print "  - Game Mode, FPS monitor, peak"
 ui_print "    lock, background app alerts,"
 ui_print "    ZRAM size selector (safe)"
 ui_print "  - SAFE DEFAULTS: stock ZRAM unless"
@@ -40,6 +40,11 @@ peak_refresh_hz=0
 bg_alert=1
 charge_boost=0
 charge_priority=0
+charge_bypass=0
+charge_limit=100
+game_mode=1
+game_heads_up=1
+game_overlay=1
 app.ai.antigem=performance
 EOF
     ui_print "  Default config created (AntiGem pre-selected)."
@@ -54,6 +59,11 @@ else
     grep -q '^bg_alert=' /data/adb/sboost/config.conf || echo "bg_alert=1" >> /data/adb/sboost/config.conf
     grep -q '^charge_boost=' /data/adb/sboost/config.conf || echo "charge_boost=0" >> /data/adb/sboost/config.conf
     grep -q '^charge_priority=' /data/adb/sboost/config.conf || echo "charge_priority=0" >> /data/adb/sboost/config.conf
+    grep -q '^charge_bypass=' /data/adb/sboost/config.conf || echo "charge_bypass=0" >> /data/adb/sboost/config.conf
+    grep -q '^charge_limit=' /data/adb/sboost/config.conf || echo "charge_limit=100" >> /data/adb/sboost/config.conf
+    grep -q '^game_mode=' /data/adb/sboost/config.conf || echo "game_mode=1" >> /data/adb/sboost/config.conf
+    grep -q '^game_heads_up=' /data/adb/sboost/config.conf || echo "game_heads_up=1" >> /data/adb/sboost/config.conf
+    grep -q '^game_overlay=' /data/adb/sboost/config.conf || echo "game_overlay=1" >> /data/adb/sboost/config.conf
 fi
 # fresh boot-stability flags for the new version (safe_mode is kept)
 rm -f /data/adb/sboost/boot_pending /data/adb/sboost/boot_ok

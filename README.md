@@ -53,8 +53,20 @@ right-to-left. Log output stays English (it is diagnostics). Translations
 are community-quality and not yet native-speaker reviewed — corrections
 are welcome.
 
-## Features (v0.1.6)
+## Features (v0.1.7)
 
+- **Game Mode** — add your games (Dashboard → Game Mode; suggested
+  games first). Entering a listed game forces Performance + peak
+  refresh rate, **blocks heads-up notifications** so pop-ups never
+  cover the game (your previous setting is restored exactly when you
+  leave, at boot, and on uninstall), and auto-shows the overlay.
+  Thermal guard still steps down when hot. Config: `game_mode=0|1`,
+  `game_heads_up=0|1`, `game_overlay=0|1`, `game.<pkg>=1`.
+- **Device info grid** — Battery, Network (Wi-Fi Mbps/signal or mobile
+  type/signal), Thermal (CPU/GPU/battery), Display (GPU/resolution/Hz),
+  RAM + Storage ring gauges, live on the dashboard.
+- **Extreme UI** — animated gauges, FPS speedometer, live history
+  graphs, glass cards, hero shine, entrance motion.
 - **FPS monitor** — live foreground-app FPS on the dashboard and in the
   floating overlay (gfxinfo framestats; honest "—" when unavailable).
 - **Display** — supported refresh rates + current Hz; **peak

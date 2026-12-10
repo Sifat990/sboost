@@ -16,7 +16,20 @@ import android.graphics.drawable.Drawable;
 import android.content.res.ColorStateList;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.StateListDrawable;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
 import android.net.Uri;
+import android.net.wifi.WifiInfo;
+import android.net.wifi.WifiManager;
+import android.os.Environment;
+import android.os.StatFs;
+import android.telephony.TelephonyManager;
+import android.animation.ObjectAnimator;
+import android.animation.ValueAnimator;
+import android.graphics.LinearGradient;
+import android.graphics.Shader;
+import android.widget.FrameLayout;
 import android.os.BatteryManager;
 import android.os.Build;
 import android.os.Bundle;
@@ -92,7 +105,11 @@ public class MainActivity extends Activity {
     private boolean safeMode = false;
     private String foregroundPkg = "";
     private int socTempC = -1;
+    private int gpuTempC = -1;
     private int battTempC = -1;
+    private String gpuModel = "";
+    private boolean gameActive = false;
+    private String gamePkg = "";
     private long zramDisksizeBytes = -1;
     private String chargeStatus = "";
     private long chargeCurrentRaw = 0;
@@ -118,7 +135,7 @@ public class MainActivity extends Activity {
         @Override public void run() {
             if (currentTab == 0) refreshStatus(false);
             if (currentTab == 2) refreshBackgroundList();
-            ui.postDelayed(this, 4000);
+            ui.postDelayed(this, 2000);
         }
     };
 
@@ -142,7 +159,7 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         ui.removeCallbacks(dashboardTicker);
-        ui.postDelayed(dashboardTicker, 4000);
+        ui.postDelayed(dashboardTicker, 2000);
         ui.removeCallbacks(fpsTicker);
         ui.postDelayed(fpsTicker, 1000);
         if (configLoaded) refreshStatus(false);
@@ -165,11 +182,14 @@ public class MainActivity extends Activity {
     private String s(String key, Object... args) { return Strings.get(this, key, args); }
 
     private GradientDrawable cardBg() {
+        // glassmorphism: translucent layered gradient + bright edge
         GradientDrawable g = new GradientDrawable(
-                GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{CARD_TOP, CARD});
-        g.setCornerRadius(dp(20));
-        g.setStroke(dp(1), CARD_EDGE);
+                GradientDrawable.Orientation.TL_BR,
+                new int[]{Color.argb(235, 38, 47, 64),
+                        Color.argb(225, 20, 26, 37),
+                        Color.argb(235, 16, 20, 29)});
+        g.setCornerRadius(dp(22));
+        g.setStroke(dp(1), Color.argb(170, 120, 135, 160));
         return g;
     }
 
@@ -226,7 +246,7 @@ public class MainActivity extends Activity {
         LinearLayout c = new LinearLayout(this);
         c.setOrientation(LinearLayout.VERTICAL);
         c.setBackground(cardBg());
-        c.setElevation(dp(3));
+        c.setElevation(dp(6));
         c.setPadding(dp(18), dp(16), dp(18), dp(16));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -304,7 +324,26 @@ public class MainActivity extends Activity {
         headerStatus = text("", 1, BG, false);
         headerStatus.setVisibility(View.GONE);
         hero.addView(headerStatus);
-        root.addView(hero);
+        FrameLayout heroFrame = new FrameLayout(this);
+        heroFrame.setLayoutParams(heroLp);
+        hero.setLayoutParams(new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT));
+        heroFrame.addView(hero);
+        FxViews.ShineView shine = new FxViews.ShineView(this);
+        heroFrame.addView(shine, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT));
+        root.addView(heroFrame);
+        // pulsing status chips
+        for (TextView chip : statusChips) {
+            ObjectAnimator pulse = ObjectAnimator.ofFloat(
+                    chip, "alpha", 1f, 0.72f);
+            pulse.setDuration(1500);
+            pulse.setRepeatCount(ValueAnimator.INFINITE);
+            pulse.setRepeatMode(ValueAnimator.REVERSE);
+            pulse.start();
+        }
 
         updateBanner = new LinearLayout(this);
         updateBanner.setOrientation(LinearLayout.VERTICAL);
@@ -395,6 +434,19 @@ public class MainActivity extends Activity {
         else if (idx == 1) buildAppsTab();
         else if (idx == 2) buildBackgroundTab();
         else buildSettingsTab();
+        // motion: fade/slide in, cards stagger
+        content.setAlpha(0f);
+        content.setTranslationY(dp(14));
+        content.animate().alpha(1f).translationY(0f)
+                .setDuration(280).start();
+        int n = Math.min(content.getChildCount(), 14);
+        for (int i = 0; i < n; i++) {
+            View child = content.getChildAt(i);
+            child.setAlpha(0f);
+            child.setTranslationY(dp(18));
+            child.animate().alpha(1f).translationY(0f)
+                    .setStartDelay(i * 45L).setDuration(340).start();
+        }
     }
 
     private void loadConfigThenShow() {
@@ -455,7 +507,9 @@ public class MainActivity extends Activity {
                         + "echo CHG_FULL $(cat /sys/class/power_supply/battery/charge_full 2>/dev/null); "
                         + "echo CHG_TYPE $(cat /sys/class/power_supply/battery/charge_type 2>/dev/null) $(cat /sys/class/power_supply/usb/usb_type 2>/dev/null); "
                         + "for n in /sys/class/power_supply/battery/input_suspend /sys/class/power_supply/battery/charging_enabled /sys/class/power_supply/battery/battery_charging_enabled /sys/class/power_supply/usb/input_suspend /sys/class/power_supply/battery/charge_control_limit /sys/class/power_supply/battery/charge_control_end_threshold /sys/class/qcom-battery/input_suspend /sys/class/qcom-battery/charging_enabled; do if [ -w \"$n\" ]; then echo CHG_NODE $n; break; fi; done; "
-                        + "cat /data/adb/sboost/charge_state.conf 2>/dev/null";
+                        + "cat /data/adb/sboost/charge_state.conf 2>/dev/null; echo ---; "
+                        + "dumpsys SurfaceFlinger 2>/dev/null | grep -m1 'GLES:'; "
+                        + "echo SOC_MODEL $(getprop ro.soc.model 2>/dev/null) $(getprop ro.board.platform 2>/dev/null)";
                 RootShell.Result r = RootShell.run(cmd, 10000);
                 parseStatus(r.output);
                 ui.post(new Runnable() {
@@ -478,6 +532,7 @@ public class MainActivity extends Activity {
         watcherRunning = false;
         safeMode = false;
         socTempC = -1;
+        gpuTempC = -1;
         battTempC = -1;
         zramDisksizeBytes = -1;
         chargeNode = "";
@@ -495,6 +550,17 @@ public class MainActivity extends Activity {
             else if (line.startsWith("guard=")) guardState = line.substring(6);
             else if (line.startsWith("foreground="))
                 foregroundPkg = line.substring(11);
+            else if (line.startsWith("game_active="))
+                gameActive = "1".equals(line.substring(12).trim());
+            else if (line.startsWith("game_pkg="))
+                gamePkg = line.substring(9).trim();
+            else if (line.contains("GLES:")) {
+                String g = DeviceInfo.parseGpuRenderer(line);
+                if (!g.isEmpty()) gpuModel = g;
+            } else if (line.startsWith("SOC_MODEL ")) {
+                if (gpuModel.isEmpty())
+                    gpuModel = line.substring(10).trim();
+            }
             else if (line.startsWith("running")) watcherRunning = true;
             else if (line.startsWith("ZRAM_DISKSIZE ")) {
                 try {
@@ -534,14 +600,15 @@ public class MainActivity extends Activity {
             } else if (line.startsWith("TZ ")) {
                 String[] f = line.split("\\s+");
                 if (f.length < 3) continue;
-                String type = f[1].toLowerCase();
-                if (!(type.contains("cpu") || type.contains("soc")
-                        || type.contains("tsens") || type.contains("cluster")
-                        || type.contains("gold") || type.contains("silver"))) continue;
+                String type = f[1];
                 try {
-                    long t = Long.parseLong(f[2]);
-                    if (t > 1000) t /= 1000;
-                    if (t >= 0 && t <= 130 && t > socTempC) socTempC = (int) t;
+                    int tc = DeviceInfo.zoneTempC(Long.parseLong(f[2]));
+                    if (tc < 0) continue;
+                    if (DeviceInfo.isGpuZone(type)) {
+                        if (tc > gpuTempC) gpuTempC = tc;
+                    } else if (DeviceInfo.isCpuZone(type)) {
+                        if (tc > socTempC) socTempC = tc;
+                    }
                 } catch (NumberFormatException ignored) {}
             }
         }
@@ -580,8 +647,14 @@ public class MainActivity extends Activity {
     private TextView dynProfile, dynStats, dynGuard;
     private TextView dynFps, dynDisplay, dynCharge, dynChargeState;
     private LinearLayout hzChips;
-    private ProgressBar dynBattBar;
+    private FxViews.BatteryWave dynBattBar;
     private ProgressBar dynRamBar;
+    private FxViews.FpsGauge dynFpsGauge;
+    private FxViews.HistoryGraph graphFps, graphTemp, graphRam;
+    private TextView dynGameStatus;
+    private TextView infoBattery, infoNetwork, infoThermal, infoDisplay;
+    private TextView infoRamText, infoStorageText;
+    private FxViews.RingGauge infoRamRing, infoStorageRing;
     private final Map<String, LinearLayout> modeCards = new HashMap<>();
 
     private void buildDashboard() {
@@ -620,10 +693,20 @@ public class MainActivity extends Activity {
         status.addView(dynStats);
         content.addView(status);
 
+        buildInfoGrid();
+        buildGameCard();
+        buildGraphsCard();
+
         // FPS + display card
         content.addView(sectionTitle(s("fps_display_section")));
         LinearLayout disp = card();
-        dynFps = text(s("fps_label") + "  —", 30, TEXT, true);
+        dynFpsGauge = new FxViews.FpsGauge(this);
+        LinearLayout.LayoutParams gaugeLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(150));
+        dynFpsGauge.setLayoutParams(gaugeLp);
+        disp.addView(dynFpsGauge);
+        dynFps = text(s("fps_label") + "  —", 15, GOLD, true);
+        dynFps.setGravity(Gravity.CENTER);
         disp.addView(dynFps);
         dynDisplay = text("", 13, MUTED, false);
         disp.addView(dynDisplay);
@@ -660,16 +743,11 @@ public class MainActivity extends Activity {
         LinearLayout chg = card();
         dynCharge = text("—", 15, TEXT, true);
         chg.addView(dynCharge);
-        dynBattBar = new ProgressBar(this, null,
-                android.R.attr.progressBarStyleHorizontal);
-        dynBattBar.setMax(100);
+        dynBattBar = new FxViews.BatteryWave(this);
         LinearLayout.LayoutParams battLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(10));
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(22));
         battLp.topMargin = dp(10); battLp.bottomMargin = dp(6);
         dynBattBar.setLayoutParams(battLp);
-        dynBattBar.setProgressTintList(ColorStateList.valueOf(GREEN));
-        dynBattBar.setProgressBackgroundTintList(
-                ColorStateList.valueOf(Color.rgb(42, 50, 64)));
         chg.addView(dynBattBar);
         chg.addView(guardRow(s("charge_boost"), s("charge_boost_desc"),
                 config.chargeBoost, new CompoundButton.OnCheckedChangeListener() {
@@ -806,6 +884,368 @@ public class MainActivity extends Activity {
         updateDashboardDynamic();
     }
 
+    // ------------------------------------------------- device info grid
+    private LinearLayout infoCard(String title, int iconRes) {
+        LinearLayout c = card();
+        c.setPadding(dp(14), dp(12), dp(14), dp(12));
+        LinearLayout head = new LinearLayout(this);
+        head.setOrientation(LinearLayout.HORIZONTAL);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        ImageView icon = new ImageView(this);
+        icon.setImageResource(iconRes);
+        icon.setColorFilter(ACCENT);
+        GradientDrawable badge = new GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{Color.rgb(64, 49, 20), Color.rgb(38, 29, 12)});
+        badge.setCornerRadius(dp(10));
+        badge.setStroke(dp(1), Color.rgb(120, 92, 36));
+        icon.setBackground(badge);
+        icon.setPadding(dp(6), dp(6), dp(6), dp(6));
+        head.addView(icon, new LinearLayout.LayoutParams(dp(32), dp(32)));
+        TextView tt = text(title, 13, GOLD, true);
+        tt.setPadding(dp(10), 0, 0, 0);
+        tt.setLetterSpacing(0.08f);
+        head.addView(tt);
+        c.addView(head);
+        return c;
+    }
+
+    private void addInfoRow(LinearLayout a, LinearLayout b) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams lpA = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        lpA.rightMargin = dp(6);
+        a.setLayoutParams(lpA);
+        LinearLayout.LayoutParams lpB = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        lpB.leftMargin = dp(6);
+        b.setLayoutParams(lpB);
+        row.addView(a);
+        row.addView(b);
+        content.addView(row);
+    }
+
+    private void buildInfoGrid() {
+        content.addView(sectionTitle(s("info_section")));
+        LinearLayout batt = infoCard(s("info_battery"), R.drawable.ic_bolt);
+        infoBattery = text("—", 15, TEXT, true);
+        infoBattery.setPadding(0, dp(8), 0, 0);
+        batt.addView(infoBattery);
+        LinearLayout net = infoCard(s("info_network"), R.drawable.ic_layers);
+        infoNetwork = text("—", 15, TEXT, true);
+        infoNetwork.setPadding(0, dp(8), 0, 0);
+        net.addView(infoNetwork);
+        addInfoRow(batt, net);
+
+        LinearLayout therm = infoCard(s("info_thermal"), R.drawable.ic_gauge);
+        infoThermal = text("—", 15, TEXT, true);
+        infoThermal.setPadding(0, dp(8), 0, 0);
+        therm.addView(infoThermal);
+        LinearLayout dispC = infoCard(s("info_display"), R.drawable.ic_grid);
+        infoDisplay = text("—", 15, TEXT, true);
+        infoDisplay.setPadding(0, dp(8), 0, 0);
+        dispC.addView(infoDisplay);
+        addInfoRow(therm, dispC);
+
+        LinearLayout ramC = infoCard(s("info_ram"), R.drawable.ic_layers);
+        infoRamRing = new FxViews.RingGauge(this);
+        infoRamRing.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(104)));
+        ramC.addView(infoRamRing);
+        infoRamText = text("—", 12, MUTED, false);
+        infoRamText.setGravity(Gravity.CENTER);
+        ramC.addView(infoRamText);
+        LinearLayout storC = infoCard(s("info_storage"), R.drawable.ic_grid);
+        infoStorageRing = new FxViews.RingGauge(this);
+        infoStorageRing.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(104)));
+        storC.addView(infoStorageRing);
+        infoStorageText = text("—", 12, MUTED, false);
+        infoStorageText.setGravity(Gravity.CENTER);
+        storC.addView(infoStorageText);
+        addInfoRow(ramC, storC);
+        updateInfoDynamic();
+    }
+
+    private void updateInfoDynamic() {
+        if (infoBattery == null) return;
+        Intent batt = registerReceiver(null,
+                new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+        int level = -1;
+        boolean charging = "Charging".equals(chargeStatus)
+                || "Full".equals(chargeStatus);
+        if (batt != null) {
+            int l = batt.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
+            int sc = batt.getIntExtra(BatteryManager.EXTRA_SCALE, 100);
+            if (l >= 0 && sc > 0) level = l * 100 / sc;
+            int st = batt.getIntExtra(BatteryManager.EXTRA_STATUS, -1);
+            charging = st == BatteryManager.BATTERY_STATUS_CHARGING
+                    || st == BatteryManager.BATTERY_STATUS_FULL;
+        }
+        int pct = chargeCapacity >= 0 ? chargeCapacity : level;
+        StringBuilder bb = new StringBuilder();
+        bb.append(pct >= 0 ? pct + "%" : "—");
+        if (battTempC >= 0) bb.append("   ").append(battTempC).append("°C");
+        bb.append("\n").append(charging ? s("charge_charging")
+                : s("charge_discharging"));
+        infoBattery.setText(bb.toString());
+
+        // network: Wi-Fi link speed + RSSI, or mobile type + signal
+        String netText = s("net_offline");
+        try {
+            ConnectivityManager cm = (ConnectivityManager)
+                    getSystemService(Context.CONNECTIVITY_SERVICE);
+            Network active = cm != null ? cm.getActiveNetwork() : null;
+            NetworkCapabilities caps = active != null
+                    ? cm.getNetworkCapabilities(active) : null;
+            if (caps != null && caps.hasTransport(
+                    NetworkCapabilities.TRANSPORT_WIFI)) {
+                WifiManager wm = (WifiManager) getApplicationContext()
+                        .getSystemService(Context.WIFI_SERVICE);
+                WifiInfo wi = wm != null ? wm.getConnectionInfo() : null;
+                int speed = wi != null ? wi.getLinkSpeed() : -1;
+                int rssi = wi != null ? wi.getRssi() : Integer.MIN_VALUE;
+                StringBuilder nb = new StringBuilder(s("net_wifi"));
+                if (speed > 0) nb.append("\n").append(
+                        s("net_speed", String.valueOf(speed)));
+                if (rssi != Integer.MIN_VALUE && rssi < 0) {
+                    nb.append("\n").append(s("net_signal",
+                            String.valueOf(rssi),
+                            String.valueOf(DeviceInfo.rssiPercent(rssi))));
+                }
+                netText = nb.toString();
+            } else if (caps != null && caps.hasTransport(
+                    NetworkCapabilities.TRANSPORT_CELLULAR)) {
+                TelephonyManager tm = (TelephonyManager)
+                        getSystemService(Context.TELEPHONY_SERVICE);
+                String type = "";
+                int dbm = Integer.MIN_VALUE;
+                if (tm != null) {
+                    try {
+                        type = DeviceInfo.networkTypeLabel(
+                                tm.getDataNetworkType());
+                    } catch (Exception ignored) {}
+                    try {
+                        if (Build.VERSION.SDK_INT >= 28
+                                && tm.getSignalStrength() != null) {
+                            for (android.telephony.CellSignalStrength css
+                                    : tm.getSignalStrength()
+                                            .getCellSignalStrengths()) {
+                                int d = css.getDbm();
+                                if (d < 0 && d > dbm) dbm = d;
+                            }
+                        }
+                    } catch (Exception ignored) {}
+                }
+                StringBuilder nb = new StringBuilder(s("net_mobile"));
+                if (!type.isEmpty()) nb.append("  ").append(type);
+                if (dbm != Integer.MIN_VALUE) {
+                    nb.append("\n").append(s("net_signal",
+                            String.valueOf(dbm),
+                            String.valueOf(DeviceInfo.mobilePercent(dbm))));
+                }
+                netText = nb.toString();
+            }
+        } catch (Exception ignored) {}
+        infoNetwork.setText(netText);
+
+        StringBuilder tb = new StringBuilder();
+        tb.append(s("cpu_label")).append(": ")
+          .append(socTempC >= 0 ? socTempC + "°C" : "—");
+        tb.append("\n").append(s("gpu_label")).append(": ")
+          .append(gpuTempC >= 0 ? gpuTempC + "°C" : "—");
+        tb.append("\n").append(s(thermalStateKeySafe()));
+        infoThermal.setText(tb.toString());
+
+        android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
+        StringBuilder db = new StringBuilder();
+        db.append(gpuModel.isEmpty() ? "—" : gpuModel);
+        db.append("\n").append(s("display_resolution",
+                String.valueOf(dm.widthPixels),
+                String.valueOf(dm.heightPixels)));
+        db.append("  ").append(currentHz()).append(" Hz");
+        infoDisplay.setText(db.toString());
+
+        ActivityManager am = (ActivityManager)
+                getSystemService(Context.ACTIVITY_SERVICE);
+        ActivityManager.MemoryInfo mi = new ActivityManager.MemoryInfo();
+        am.getMemoryInfo(mi);
+        long ramUsed = mi.totalMem - mi.availMem;
+        int ramPct = DeviceInfo.percent(ramUsed, mi.totalMem);
+        infoRamRing.setPercent(ramPct, ramPct >= 85 ? RED : ACCENT);
+        infoRamText.setText(s("used_of", DeviceInfo.formatGb(ramUsed),
+                DeviceInfo.formatGb(mi.totalMem)));
+
+        try {
+            StatFs fs = new StatFs(
+                    Environment.getDataDirectory().getAbsolutePath());
+            long total = fs.getTotalBytes();
+            long used = total - fs.getAvailableBytes();
+            int storPct = DeviceInfo.percent(used, total);
+            infoStorageRing.setPercent(storPct,
+                    storPct >= 90 ? RED : GREEN);
+            infoStorageText.setText(s("used_of",
+                    DeviceInfo.formatGb(used), DeviceInfo.formatGb(total)));
+        } catch (Exception ignored) {}
+    }
+
+    private String thermalStateKeySafe() {
+        return DeviceInfo.thermalStateKey(socTempC, gpuTempC, battTempC);
+    }
+
+    // ------------------------------------------------- game mode card
+    private void buildGameCard() {
+        content.addView(sectionTitle(s("game_section")));
+        LinearLayout c = card();
+        dynGameStatus = text("", 15, ACCENT, true);
+        c.addView(dynGameStatus);
+        c.addView(guardRow(s("game_mode"), s("game_mode_desc"),
+                config.gameMode, new CompoundButton.OnCheckedChangeListener() {
+                    @Override public void onCheckedChanged(CompoundButton b, boolean v) {
+                        if (suppressListeners) return;
+                        config.gameMode = v;
+                        saveConfigAsync(s("save_failed"));
+                        updateGameStatus();
+                    }
+                }));
+        c.addView(guardRow(s("game_heads_up"), s("game_heads_up_desc"),
+                config.gameHeadsUp, new CompoundButton.OnCheckedChangeListener() {
+                    @Override public void onCheckedChanged(CompoundButton b, boolean v) {
+                        if (suppressListeners) return;
+                        config.gameHeadsUp = v;
+                        saveConfigAsync(s("save_failed"));
+                    }
+                }));
+        c.addView(guardRow(s("game_overlay"), s("game_overlay_desc"),
+                config.gameOverlay, new CompoundButton.OnCheckedChangeListener() {
+                    @Override public void onCheckedChanged(CompoundButton b, boolean v) {
+                        if (suppressListeners) return;
+                        config.gameOverlay = v;
+                        saveConfigAsync(s("save_failed"));
+                    }
+                }));
+        Button pick = actionButton(s("game_pick"));
+        pick.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { showGamePicker(); }
+        });
+        c.addView(pick);
+        content.addView(c);
+        updateGameStatus();
+    }
+
+    private void updateGameStatus() {
+        if (dynGameStatus == null) return;
+        if (gameActive) {
+            dynGameStatus.setText(s("game_status_on",
+                    gamePkg.isEmpty() ? "…" : gamePkg));
+        } else if (config.games.isEmpty()) {
+            dynGameStatus.setText(s("game_none"));
+        } else {
+            dynGameStatus.setText(s("game_status_off") + "  ·  "
+                    + s("game_count", String.valueOf(config.games.size())));
+        }
+    }
+
+    private void showGamePicker() {
+        bg.execute(new Runnable() {
+            @Override public void run() {
+                final List<AppEntry> apps = loadInstalledApps();
+                // suggested games first, then selected, then label
+                Collections.sort(apps, new Comparator<AppEntry>() {
+                    @Override public int compare(AppEntry a, AppEntry b) {
+                        boolean as = config.games.contains(a.pkg);
+                        boolean bs = config.games.contains(b.pkg);
+                        if (as != bs) return as ? -1 : 1;
+                        if (a.isGame != b.isGame) return a.isGame ? -1 : 1;
+                        return a.label.compareToIgnoreCase(b.label);
+                    }
+                });
+                ui.post(new Runnable() {
+                    @Override public void run() {
+                        ScrollView sv = new ScrollView(MainActivity.this);
+                        LinearLayout list = new LinearLayout(MainActivity.this);
+                        list.setOrientation(LinearLayout.VERTICAL);
+                        list.setPadding(dp(8), dp(8), dp(8), dp(8));
+                        list.addView(text(s("game_suggested"),
+                                12, ACCENT, false));
+                        for (final AppEntry e : apps) {
+                            LinearLayout row = new LinearLayout(
+                                    MainActivity.this);
+                            row.setOrientation(LinearLayout.HORIZONTAL);
+                            row.setGravity(Gravity.CENTER_VERTICAL);
+                            row.setPadding(dp(6), dp(10), dp(6), dp(10));
+                            ImageView icon = new ImageView(MainActivity.this);
+                            if (e.icon != null) icon.setImageDrawable(e.icon);
+                            row.addView(icon, new LinearLayout.LayoutParams(
+                                    dp(36), dp(36)));
+                            LinearLayout texts = new LinearLayout(
+                                    MainActivity.this);
+                            texts.setOrientation(LinearLayout.VERTICAL);
+                            texts.setPadding(dp(10), 0, dp(8), 0);
+                            texts.addView(text(e.label, 14, TEXT, false));
+                            texts.addView(text(e.pkg, 11, MUTED, false));
+                            row.addView(texts, new LinearLayout.LayoutParams(
+                                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+                            final CheckBox cb = new CheckBox(MainActivity.this);
+                            suppressListeners = true;
+                            cb.setChecked(config.games.contains(e.pkg));
+                            suppressListeners = false;
+                            cb.setOnCheckedChangeListener(
+                                    new CompoundButton.OnCheckedChangeListener() {
+                                @Override public void onCheckedChanged(
+                                        CompoundButton b, boolean v) {
+                                    if (suppressListeners) return;
+                                    if (v) {
+                                        if (!SBoostConfig.isValidPackage(e.pkg))
+                                            return;
+                                        config.games.add(e.pkg);
+                                    } else {
+                                        config.games.remove(e.pkg);
+                                    }
+                                    saveConfigAsync(s("save_failed"));
+                                    updateGameStatus();
+                                }
+                            });
+                            row.addView(cb);
+                            list.addView(row);
+                        }
+                        sv.addView(list);
+                        new AlertDialog.Builder(MainActivity.this)
+                                .setTitle(s("game_pick"))
+                                .setView(sv)
+                                .setPositiveButton(s("close"), null)
+                                .show();
+                    }
+                });
+            }
+        });
+    }
+
+    // ------------------------------------------------- live graphs
+    private void buildGraphsCard() {
+        LinearLayout c = card();
+        c.addView(text(s("fps_history"), 12, GOLD, true));
+        graphFps = new FxViews.HistoryGraph(this);
+        graphFps.configure(120f, GREEN);
+        graphFps.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(64)));
+        c.addView(graphFps);
+        c.addView(text(s("temp_history"), 12, GOLD, true));
+        graphTemp = new FxViews.HistoryGraph(this);
+        graphTemp.configure(100f, RED);
+        graphTemp.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(64)));
+        c.addView(graphTemp);
+        c.addView(text(s("ram_history"), 12, GOLD, true));
+        graphRam = new FxViews.HistoryGraph(this);
+        graphRam.configure(100f, ACCENT);
+        graphRam.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(64)));
+        c.addView(graphRam);
+        content.addView(c);
+    }
+
     private TextView sectionTitle(String s) {
         TextView t = text(s.toUpperCase(Locale.ROOT), 12, GOLD, true);
         t.setLetterSpacing(0.14f);
@@ -838,6 +1278,7 @@ public class MainActivity extends Activity {
         for (Map.Entry<String, LinearLayout> e : modeCards.entrySet()) {
             boolean selected = e.getKey().equals(config.masterMode);
             e.getValue().setBackground(accentBg(selected));
+            e.getValue().setElevation(selected ? dp(10) : dp(4));
             TextView dot = (TextView) e.getValue().findViewWithTag("dot");
             if (dot != null) {
                 dot.setText(selected ? "●" : "○");
@@ -930,6 +1371,9 @@ public class MainActivity extends Activity {
             case "charging_boost":
                 guardText = s("guard_charging");
                 break;
+            case "game_mode":
+                guardText = s("guard_game");
+                break;
             default:
                 if (!safeMode && "smart".equals(config.masterMode) && !foregroundPkg.isEmpty()) {
                     guardText = s("foreground", foregroundPkg);
@@ -962,6 +1406,10 @@ public class MainActivity extends Activity {
         if (level >= 0) sb.append("   ·   ").append(level).append("%");
         dynStats.setText(sb.toString());
         updateChargeDynamic(level);
+        updateInfoDynamic();
+        updateGameStatus();
+        if (graphTemp != null && socTempC >= 0) graphTemp.push(socTempC);
+        if (graphRam != null) graphRam.push(pct);
     }
 
     private void updateChargeDynamic(int battLevel) {
@@ -1005,7 +1453,7 @@ public class MainActivity extends Activity {
             cb.append("\n").append(s("charge_type", prettyType));
         }
         dynCharge.setText(cb.toString());
-        if (dynBattBar != null && pct >= 0) dynBattBar.setProgress(pct);
+        if (dynBattBar != null && pct >= 0) dynBattBar.setPercent(pct);
         if (dynChargeState != null) {
             String st = "";
             if ("bypass".equals(chargeState)) st = s("charge_state_bypass");
@@ -1021,6 +1469,7 @@ public class MainActivity extends Activity {
         String pkg;
         String label;
         Drawable icon;
+        boolean isGame;
     }
 
     private List<AppEntry> allApps = null;
@@ -1094,11 +1543,19 @@ public class MainActivity extends Activity {
             AppEntry e = new AppEntry();
             e.pkg = pkg;
             e.label = ri.loadLabel(pm).toString();
+            try {
+                ApplicationInfo ai = ri.activityInfo.applicationInfo;
+                e.isGame = (Build.VERSION.SDK_INT >= 26
+                        && ai.category == ApplicationInfo.CATEGORY_GAME)
+                        || (ai.flags & ApplicationInfo.FLAG_IS_GAME) != 0;
+            } catch (Exception ignored) {}
             try { e.icon = ri.loadIcon(pm); } catch (Exception ignored) {}
             byPkg.put(pkg, e);
         }
         // also include selected packages even if they have no launcher entry
-        for (String pkg : config.apps.keySet()) {
+        java.util.Set<String> extra = new java.util.HashSet<>(config.apps.keySet());
+        extra.addAll(config.games);
+        for (String pkg : extra) {
             if (byPkg.containsKey(pkg)) continue;
             try {
                 ApplicationInfo ai = pm.getApplicationInfo(pkg, 0);
@@ -1565,16 +2022,21 @@ public class MainActivity extends Activity {
         bg.execute(new Runnable() {
             @Override public void run() {
                 final int fps = FpsMeter.fetchBlocking(fg);
-                if (!FpsMeter.lastSource.equals(lastFpsSourceLogged)) {
-                    lastFpsSourceLogged = FpsMeter.lastSource;
+                String diagKey = FpsMeter.lastSource + "|"
+                        + FpsMeter.lastForeground;
+                if (!diagKey.equals(lastFpsSourceLogged)) {
+                    lastFpsSourceLogged = diagKey;
                     RootShell.run("echo \"$(date '+%Y-%m-%d %H:%M:%S') "
                             + "fps: source=" + FpsMeter.lastSource
-                            + " fg=" + fg + "\" >> "
+                            + " " + FpsMeter.lastDiagnostics
+                            + "\" >> "
                             + SBoostConfig.LOG_PATH + " 2>/dev/null");
                 }
                 ui.post(new Runnable() {
                     @Override public void run() {
                         if (dynFps == null || currentTab != 0) return;
+                        if (dynFpsGauge != null) dynFpsGauge.setFps(fps);
+                        if (graphFps != null && fps >= 0) graphFps.push(fps);
                         dynFps.setText(fps >= 0
                                 ? s("fps_label") + "  " + fps
                                 : s("fps_label") + "  —  "

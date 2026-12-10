@@ -5,7 +5,7 @@
 #  - thermal protection is NEVER touched or disabled
 #  - performance governor is NEVER locked; schedutil stays in charge
 
-SBOOST_VERSION="v0.1.6"
+SBOOST_VERSION="v0.1.7"
 SBOOST_DATA="${SBOOST_DATA_OVERRIDE:-/data/adb/sboost}"
 SBOOST_CONFIG="$SBOOST_DATA/config.conf"
 SBOOST_STATE="$SBOOST_DATA/state.conf"
@@ -45,6 +45,10 @@ sb_log() {
 #   charge_bypass=0|1      (v0.1.6, opt-in, default 0: pause charging while plugged)
 #   charge_limit=70|80|85|90|100 (v0.1.6, default 100 = no limit)
 #   chargeapp.<pkg>=keep|low|block (per-app charging tier)
+#   game_mode=0|1          (v0.1.7, default 1; no effect until games added)
+#   game_heads_up=0|1      (v0.1.7, default 1: block heads-up in games)
+#   game_overlay=0|1       (v0.1.7, default 1: auto-show overlay in games)
+#   game.<pkg>=1           (Game Mode game list)
 #   app.<package.name>=performance|balanced
 CFG_MASTER_MODE="smart"
 CFG_BASE_MODE="balanced"
@@ -60,6 +64,9 @@ CFG_CHARGE_BOOST="0"
 CFG_CHARGE_PRIORITY="0"
 CFG_CHARGE_BYPASS="0"
 CFG_CHARGE_LIMIT="100"
+CFG_GAME_MODE="1"
+CFG_GAME_HEADS_UP="1"
+CFG_GAME_OVERLAY="1"
 
 sb_load_config() {
     CFG_MASTER_MODE="smart"
@@ -76,6 +83,9 @@ sb_load_config() {
     CFG_CHARGE_PRIORITY="0"
     CFG_CHARGE_BYPASS="0"
     CFG_CHARGE_LIMIT="100"
+    CFG_GAME_MODE="1"
+    CFG_GAME_HEADS_UP="1"
+    CFG_GAME_OVERLAY="1"
     [ -f "$SBOOST_CONFIG" ] || return 0
     while IFS='=' read -r _k _v; do
         case "$_k" in
@@ -113,6 +123,12 @@ sb_load_config() {
                 case "$_v" in 0|1) CFG_CHARGE_BYPASS="$_v" ;; esac ;;
             charge_limit)
                 case "$_v" in 70|80|85|90|100) CFG_CHARGE_LIMIT="$_v" ;; esac ;;
+            game_mode)
+                case "$_v" in 0|1) CFG_GAME_MODE="$_v" ;; esac ;;
+            game_heads_up)
+                case "$_v" in 0|1) CFG_GAME_HEADS_UP="$_v" ;; esac ;;
+            game_overlay)
+                case "$_v" in 0|1) CFG_GAME_OVERLAY="$_v" ;; esac ;;
         esac
     done < "$SBOOST_CONFIG"
 }
@@ -145,6 +161,9 @@ charge_boost=0
 charge_priority=0
 charge_bypass=0
 charge_limit=100
+game_mode=1
+game_heads_up=1
+game_overlay=1
 app.ai.antigem=performance
 EOF
         chmod 644 "$SBOOST_CONFIG" 2>/dev/null
@@ -155,12 +174,15 @@ EOF
 # state.conf: current_profile / master_mode / guard / foreground / updated
 sb_write_state() {
     # $1=current_profile $2=master_mode $3=guard $4=foreground
+    # $5=game_active(0|1) $6=game_pkg (v0.1.7, optional)
     mkdir -p "$SBOOST_DATA" 2>/dev/null
     {
         echo "current_profile=$1"
         echo "master_mode=$2"
         echo "guard=$3"
         echo "foreground=$4"
+        echo "game_active=${5:-0}"
+        echo "game_pkg=${6:-}"
         if [ -f "$SBOOST_SAFE_MODE" ]; then echo "safe_mode=1"; else echo "safe_mode=0"; fi
         echo "updated=$(date +%s 2>/dev/null || echo 0)"
     } > "$SBOOST_STATE.tmp" 2>/dev/null && mv -f "$SBOOST_STATE.tmp" "$SBOOST_STATE" 2>/dev/null
@@ -666,4 +688,123 @@ sb_charge_apply() {
         SB_CHARGE_STATE="off"
     fi
     sb_charge_write_state
+}
+
+# ------------------------------------------------------------- game mode
+# v0.1.7 Game Turbo style: entering a listed game forces Performance
+# + peak refresh, blocks heads-up notifications, auto-shows overlay.
+# Everything is restored exactly on exit (previous heads-up value,
+# previous refresh setting, overlay only if WE started it). Thermal
+# guard still applies on top (watcher order). Safe mode disables it.
+SB_GAME_ACTIVE="0"
+SB_GAME_PKG=""
+_SB_GAME_PREV_HEADSUP_FILE="$SBOOST_DATA/.game_prev_heads_up"
+_SB_GAME_OVERLAY_STARTED_FILE="$SBOOST_DATA/.game_overlay_started"
+
+sb_has_games() {
+    [ -f "$SBOOST_CONFIG" ] && grep -q '^game\.' "$SBOOST_CONFIG" 2>/dev/null
+}
+
+sb_is_game() {
+    [ -n "$1" ] || return 1
+    case "$1" in *[!a-zA-Z0-9_.]*) return 1 ;; esac
+    [ -f "$SBOOST_CONFIG" ] || return 1
+    grep -q "^game\\.$1=1" "$SBOOST_CONFIG" 2>/dev/null
+}
+
+# Pure decision (mirror of GameMode.decide, unit-tested):
+# sb_game_decide enabled safe fg_is_game active_pkg fg_pkg
+sb_game_decide() {
+    _en="$1"; _safe="$2"; _isgame="$3"; _active="$4"; _fg="$5"
+    if [ "$_en" != "1" ] || [ "$_safe" = "1" ] || [ "$_isgame" != "1" ]; then
+        [ -n "$_active" ] && { echo exit; return 0; }
+        echo none; return 0
+    fi
+    [ -z "$_active" ] && { echo enter; return 0; }
+    [ "$_active" = "$_fg" ] && { echo stay; return 0; }
+    echo enter
+}
+
+sb_game_enter() {
+    _pkg="$1"
+    # switching games: restore first, then re-apply cleanly
+    [ "$SB_GAME_ACTIVE" = "1" ] && sb_game_exit "switch game"
+    SB_GAME_ACTIVE="1"
+    SB_GAME_PKG="$_pkg"
+    sb_log "game_mode: ON fg=$_pkg (peak performance, heads-up=$CFG_GAME_HEADS_UP overlay=$CFG_GAME_OVERLAY)"
+    if [ "$CFG_GAME_HEADS_UP" = "1" ]; then
+        _prev=$(settings get global heads_up_notifications_enabled 2>/dev/null)
+        case "$_prev" in 0|1) echo "$_prev" > "$_SB_GAME_PREV_HEADSUP_FILE" ;;
+            *) echo "null" > "$_SB_GAME_PREV_HEADSUP_FILE" ;; esac
+        settings put global heads_up_notifications_enabled 0 2>/dev/null
+        sb_log "game_mode: heads-up notifications blocked (was ${_prev:-null})"
+    fi
+    # force peak refresh while gaming even if the general lock is off
+    case "$CFG_PEAK_REFRESH_HZ" in ''|0|*[!0-9]*) ;;
+        *)
+            settings put system peak_refresh_rate "$CFG_PEAK_REFRESH_HZ.0" 2>/dev/null
+            settings put system min_refresh_rate "$CFG_PEAK_REFRESH_HZ.0" 2>/dev/null
+            ;;
+    esac
+    if [ "$CFG_GAME_OVERLAY" = "1" ]; then
+        if dumpsys activity services com.sifat.sboost 2>/dev/null | grep -q OverlayService; then
+            rm -f "$_SB_GAME_OVERLAY_STARTED_FILE" 2>/dev/null
+        else
+            if am start-foreground-service -n com.sifat.sboost/.OverlayService >/dev/null 2>&1; then
+                touch "$_SB_GAME_OVERLAY_STARTED_FILE" 2>/dev/null
+                sb_log "game_mode: overlay auto-shown"
+            else
+                sb_log "game_mode: overlay auto-show failed (permission?)"
+            fi
+        fi
+    fi
+    # background cleanup only if the user opted in (bg_cleanup=1);
+    # profile apply to Performance also honours that opt-in throttle
+}
+
+sb_game_exit() {
+    [ "$SB_GAME_ACTIVE" = "1" ] || return 0
+    _reason="${1:-exit}"
+    sb_log "game_mode: OFF ($_reason) fg=$SB_GAME_PKG - restoring"
+    # restore heads-up exactly as it was
+    if [ -f "$_SB_GAME_PREV_HEADSUP_FILE" ]; then
+        _prev=$(cat "$_SB_GAME_PREV_HEADSUP_FILE" 2>/dev/null)
+        case "$_prev" in
+            0|1) settings put global heads_up_notifications_enabled "$_prev" 2>/dev/null ;;
+            *) settings delete global heads_up_notifications_enabled 2>/dev/null ;;
+        esac
+        rm -f "$_SB_GAME_PREV_HEADSUP_FILE" 2>/dev/null
+        sb_log "game_mode: heads-up notifications restored (was ${_prev:-null})"
+    fi
+    # refresh: back to the user's general setting
+    if [ "$CFG_PEAK_REFRESH" = "1" ]; then
+        sb_apply_peak_refresh
+    else
+        settings delete system peak_refresh_rate 2>/dev/null
+        settings delete system min_refresh_rate 2>/dev/null
+    fi
+    # overlay: stop only if Game Mode started it
+    if [ -f "$_SB_GAME_OVERLAY_STARTED_FILE" ]; then
+        am stopservice -n com.sifat.sboost/.OverlayService >/dev/null 2>&1
+        rm -f "$_SB_GAME_OVERLAY_STARTED_FILE" 2>/dev/null
+    fi
+    SB_GAME_ACTIVE="0"
+    SB_GAME_PKG=""
+}
+
+# Boot/uninstall safety: if a previous session died inside Game Mode
+# (heads-up blocked), restore the saved value. Never leave the user's
+# notifications silenced.
+sb_game_restore_boot() {
+    if [ -f "$_SB_GAME_PREV_HEADSUP_FILE" ]; then
+        _prev=$(cat "$_SB_GAME_PREV_HEADSUP_FILE" 2>/dev/null)
+        case "$_prev" in
+            0|1) settings put global heads_up_notifications_enabled "$_prev" 2>/dev/null ;;
+            *) settings delete global heads_up_notifications_enabled 2>/dev/null ;;
+        esac
+        rm -f "$_SB_GAME_PREV_HEADSUP_FILE" 2>/dev/null
+        sb_log "game_mode: heads-up restored at boot (was ${_prev:-null})"
+    fi
+    rm -f "$_SB_GAME_OVERLAY_STARTED_FILE" 2>/dev/null
+    SB_GAME_ACTIVE="0"; SB_GAME_PKG=""
 }
