@@ -13,7 +13,9 @@ import android.content.pm.ResolveInfo;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
+import android.content.res.ColorStateList;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.StateListDrawable;
 import android.net.Uri;
 import android.os.BatteryManager;
 import android.os.Build;
@@ -60,9 +62,11 @@ import java.util.concurrent.Executors;
 public class MainActivity extends Activity {
 
     // palette
-    private static final int BG = Color.rgb(14, 17, 22);
-    private static final int CARD = Color.rgb(23, 28, 36);
-    private static final int CARD_EDGE = Color.rgb(38, 45, 58);
+    private static final int BG = Color.rgb(10, 13, 18);
+    private static final int CARD = Color.rgb(22, 27, 37);
+    private static final int CARD_TOP = Color.rgb(30, 37, 50);
+    private static final int CARD_EDGE = Color.rgb(45, 54, 70);
+    private static final int ACCENT_DARK = Color.rgb(43, 34, 16);
     private static final int ACCENT = Color.rgb(245, 181, 68);
     private static final int GOLD = Color.rgb(232, 201, 122);
     private static final int TEXT = Color.rgb(242, 244, 248);
@@ -97,11 +101,17 @@ public class MainActivity extends Activity {
     private long chargeCounterUah = -1;
     private long chargeFullUah = -1;
     private String chargeType = "";
+    private String chargeNode = "";
+    private String chargeState = "";
+    private String lastFpsSourceLogged = "";
 
     private LinearLayout content;
     private TextView[] tabViews = new TextView[4];
     private int currentTab = 0;
     private TextView headerStatus;
+    private final TextView[] statusChips = new TextView[3];
+    private final ImageView[] tabIcons = new ImageView[4];
+    private final LinearLayout[] tabCells = new LinearLayout[4];
     private LinearLayout updateBanner;
 
     private final Runnable dashboardTicker = new Runnable() {
@@ -155,11 +165,52 @@ public class MainActivity extends Activity {
     private String s(String key, Object... args) { return Strings.get(this, key, args); }
 
     private GradientDrawable cardBg() {
-        GradientDrawable g = new GradientDrawable();
-        g.setColor(CARD);
-        g.setCornerRadius(dp(16));
+        GradientDrawable g = new GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{CARD_TOP, CARD});
+        g.setCornerRadius(dp(20));
         g.setStroke(dp(1), CARD_EDGE);
         return g;
+    }
+
+    private GradientDrawable accentBg(boolean selected) {
+        GradientDrawable g = new GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                selected ? new int[]{Color.rgb(58, 45, 20), ACCENT_DARK}
+                         : new int[]{CARD_TOP, CARD});
+        g.setCornerRadius(dp(20));
+        g.setStroke(dp(selected ? 2 : 1), selected ? ACCENT : CARD_EDGE);
+        return g;
+    }
+
+    /** Custom premium switch: gold track + white thumb when on. */
+    private void styleSwitch(Switch sw) {
+        GradientDrawable thumbOn = new GradientDrawable();
+        thumbOn.setShape(GradientDrawable.OVAL);
+        thumbOn.setColor(Color.WHITE);
+        thumbOn.setSize(dp(22), dp(22));
+        GradientDrawable thumbOff = new GradientDrawable();
+        thumbOff.setShape(GradientDrawable.OVAL);
+        thumbOff.setColor(Color.rgb(190, 198, 210));
+        thumbOff.setSize(dp(22), dp(22));
+        StateListDrawable thumb = new StateListDrawable();
+        thumb.addState(new int[]{android.R.attr.state_checked}, thumbOn);
+        thumb.addState(new int[]{}, thumbOff);
+        GradientDrawable trackOn = new GradientDrawable();
+        trackOn.setColor(ACCENT);
+        trackOn.setCornerRadius(dp(14));
+        trackOn.setSize(dp(52), dp(28));
+        GradientDrawable trackOff = new GradientDrawable();
+        trackOff.setColor(Color.rgb(52, 60, 74));
+        trackOff.setCornerRadius(dp(14));
+        trackOff.setSize(dp(52), dp(28));
+        StateListDrawable track = new StateListDrawable();
+        track.addState(new int[]{android.R.attr.state_checked}, trackOn);
+        track.addState(new int[]{}, trackOff);
+        sw.setThumbDrawable(thumb);
+        sw.setTrackDrawable(track);
+        sw.setShowText(false);
+        sw.setSwitchMinWidth(dp(52));
     }
 
     private TextView text(String s, float sp, int color, boolean bold) {
@@ -175,11 +226,12 @@ public class MainActivity extends Activity {
         LinearLayout c = new LinearLayout(this);
         c.setOrientation(LinearLayout.VERTICAL);
         c.setBackground(cardBg());
-        c.setPadding(dp(16), dp(14), dp(16), dp(14));
+        c.setElevation(dp(3));
+        c.setPadding(dp(18), dp(16), dp(18), dp(16));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.bottomMargin = dp(12);
+        lp.bottomMargin = dp(14);
         c.setLayoutParams(lp);
         return c;
     }
@@ -191,62 +243,124 @@ public class MainActivity extends Activity {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(BG);
 
-        // header
-        LinearLayout header = new LinearLayout(this);
-        header.setOrientation(LinearLayout.HORIZONTAL);
-        header.setGravity(Gravity.CENTER_VERTICAL);
-        header.setPadding(dp(18), dp(18), dp(18), dp(6));
-        TextView bolt = text("⚡", 26, ACCENT, true);
-        header.addView(bolt);
+        // hero header: gradient card, bolt badge, status chips
+        LinearLayout hero = new LinearLayout(this);
+        hero.setOrientation(LinearLayout.VERTICAL);
+        GradientDrawable heroBg = new GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                new int[]{Color.rgb(46, 36, 18), Color.rgb(20, 24, 33),
+                        Color.rgb(14, 18, 25)});
+        heroBg.setCornerRadius(dp(24));
+        heroBg.setStroke(dp(1), Color.rgb(92, 72, 32));
+        hero.setBackground(heroBg);
+        hero.setElevation(dp(4));
+        hero.setPadding(dp(18), dp(16), dp(18), dp(16));
+        LinearLayout.LayoutParams heroLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        heroLp.setMargins(dp(14), dp(14), dp(14), dp(10));
+        hero.setLayoutParams(heroLp);
+
+        LinearLayout heroTop = new LinearLayout(this);
+        heroTop.setOrientation(LinearLayout.HORIZONTAL);
+        heroTop.setGravity(Gravity.CENTER_VERTICAL);
+        ImageView bolt = new ImageView(this);
+        bolt.setImageResource(R.drawable.ic_bolt);
+        bolt.setColorFilter(ACCENT);
+        GradientDrawable badge = new GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{Color.rgb(64, 49, 20), Color.rgb(38, 29, 12)});
+        badge.setCornerRadius(dp(14));
+        badge.setStroke(dp(1), Color.rgb(120, 92, 36));
+        bolt.setBackground(badge);
+        bolt.setPadding(dp(9), dp(9), dp(9), dp(9));
+        heroTop.addView(bolt, new LinearLayout.LayoutParams(dp(46), dp(46)));
         LinearLayout titles = new LinearLayout(this);
         titles.setOrientation(LinearLayout.VERTICAL);
-        titles.setPadding(dp(10), 0, 0, 0);
-        titles.addView(text("SBoost AI", 22, TEXT, true));
+        titles.setPadding(dp(14), 0, 0, 0);
+        TextView appName = text("SBoost AI", 24, TEXT, true);
+        appName.setLetterSpacing(0.01f);
+        titles.addView(appName);
         titles.addView(text(s("subtitle", Updater.CURRENT_VERSION_NAME),
-                12, MUTED, false));
-        header.addView(titles);
-        root.addView(header);
+                12, GOLD, false));
+        heroTop.addView(titles);
+        hero.addView(heroTop);
 
-        headerStatus = text(s("checking_device"), 12, MUTED, false);
-        headerStatus.setPadding(dp(18), 0, dp(18), dp(10));
-        root.addView(headerStatus);
+        LinearLayout chips = new LinearLayout(this);
+        chips.setOrientation(LinearLayout.HORIZONTAL);
+        chips.setPadding(0, dp(14), 0, 0);
+        for (int i = 0; i < 3; i++) {
+            TextView chip = text(s("checking_device"), 11, MUTED, true);
+            chip.setPadding(dp(10), dp(5), dp(10), dp(5));
+            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+            clp.rightMargin = dp(8);
+            chip.setLayoutParams(clp);
+            statusChips[i] = chip;
+            chips.addView(chip);
+        }
+        hero.addView(chips);
+        headerStatus = text("", 1, BG, false);
+        headerStatus.setVisibility(View.GONE);
+        hero.addView(headerStatus);
+        root.addView(hero);
 
         updateBanner = new LinearLayout(this);
         updateBanner.setOrientation(LinearLayout.VERTICAL);
         updateBanner.setVisibility(View.GONE);
         root.addView(updateBanner);
 
-        // tab bar
-        LinearLayout tabs = new LinearLayout(this);
-        tabs.setOrientation(LinearLayout.HORIZONTAL);
-        tabs.setPadding(dp(14), dp(4), dp(14), dp(10));
-        String[] names = {s("tab_dashboard"), s("tab_apps"),
-                s("tab_background"), s("tab_settings")};
-        for (int i = 0; i < 4; i++) {
-            final int idx = i;
-            TextView tab = text(names[i], 14, MUTED, true);
-            tab.setGravity(Gravity.CENTER);
-            tab.setPadding(0, dp(10), 0, dp(10));
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            lp.leftMargin = dp(4); lp.rightMargin = dp(4);
-            tab.setLayoutParams(lp);
-            tab.setOnClickListener(new View.OnClickListener() {
-                @Override public void onClick(View v) { showTab(idx); }
-            });
-            tabViews[i] = tab;
-            tabs.addView(tab);
-        }
-        root.addView(tabs);
-
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
+        scroll.setVerticalScrollBarEnabled(false);
         content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(14), dp(2), dp(14), dp(24));
+        content.setPadding(dp(14), dp(4), dp(14), dp(24));
         scroll.addView(content);
         root.addView(scroll, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        // bottom navigation with icons
+        LinearLayout nav = new LinearLayout(this);
+        nav.setOrientation(LinearLayout.HORIZONTAL);
+        GradientDrawable navBg = new GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{Color.rgb(24, 30, 41), Color.rgb(15, 19, 26)});
+        navBg.setStroke(dp(1), CARD_EDGE);
+        nav.setBackground(navBg);
+        nav.setElevation(dp(8));
+        nav.setPadding(dp(10), dp(8), dp(10), dp(10));
+        String[] names = {s("tab_dashboard"), s("tab_apps"),
+                s("tab_background"), s("tab_settings")};
+        int[] icons = {R.drawable.ic_gauge, R.drawable.ic_grid,
+                R.drawable.ic_layers, R.drawable.ic_sliders};
+        for (int i = 0; i < 4; i++) {
+            final int idx = i;
+            LinearLayout cell = new LinearLayout(this);
+            cell.setOrientation(LinearLayout.VERTICAL);
+            cell.setGravity(Gravity.CENTER);
+            cell.setPadding(0, dp(7), 0, dp(7));
+            ImageView icon = new ImageView(this);
+            icon.setImageResource(icons[i]);
+            cell.addView(icon, new LinearLayout.LayoutParams(dp(24), dp(24)));
+            TextView label = text(names[i], 11, MUTED, true);
+            label.setGravity(Gravity.CENTER);
+            label.setPadding(0, dp(3), 0, 0);
+            cell.addView(label);
+            cell.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) { showTab(idx); }
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            lp.leftMargin = dp(3); lp.rightMargin = dp(3);
+            cell.setLayoutParams(lp);
+            tabCells[i] = cell;
+            tabIcons[i] = icon;
+            tabViews[i] = label;
+            nav.addView(cell);
+        }
+        root.addView(nav);
 
         setContentView(root);
         paintTabs();
@@ -254,18 +368,18 @@ public class MainActivity extends Activity {
 
     private void paintTabs() {
         for (int i = 0; i < 4; i++) {
+            boolean selected = i == currentTab;
             GradientDrawable g = new GradientDrawable();
-            g.setCornerRadius(dp(12));
-            if (i == currentTab) {
-                g.setColor(Color.rgb(43, 36, 20));
-                g.setStroke(dp(1), ACCENT);
-                tabViews[i].setTextColor(ACCENT);
+            g.setCornerRadius(dp(16));
+            if (selected) {
+                g.setColor(Color.rgb(52, 40, 17));
+                g.setStroke(dp(1), Color.rgb(120, 92, 36));
             } else {
-                g.setColor(CARD);
-                g.setStroke(dp(1), CARD_EDGE);
-                tabViews[i].setTextColor(MUTED);
+                g.setColor(Color.TRANSPARENT);
             }
-            tabViews[i].setBackground(g);
+            tabCells[i].setBackground(g);
+            tabIcons[i].setColorFilter(selected ? ACCENT : MUTED);
+            tabViews[i].setTextColor(selected ? ACCENT : MUTED);
         }
     }
 
@@ -339,7 +453,9 @@ public class MainActivity extends Activity {
                         + "echo CHG_CAPACITY $(cat /sys/class/power_supply/battery/capacity 2>/dev/null); "
                         + "echo CHG_COUNTER $(cat /sys/class/power_supply/battery/charge_counter 2>/dev/null); "
                         + "echo CHG_FULL $(cat /sys/class/power_supply/battery/charge_full 2>/dev/null); "
-                        + "echo CHG_TYPE $(cat /sys/class/power_supply/battery/charge_type 2>/dev/null) $(cat /sys/class/power_supply/usb/usb_type 2>/dev/null)";
+                        + "echo CHG_TYPE $(cat /sys/class/power_supply/battery/charge_type 2>/dev/null) $(cat /sys/class/power_supply/usb/usb_type 2>/dev/null); "
+                        + "for n in /sys/class/power_supply/battery/input_suspend /sys/class/power_supply/battery/charging_enabled /sys/class/power_supply/battery/battery_charging_enabled /sys/class/power_supply/usb/input_suspend /sys/class/power_supply/battery/charge_control_limit /sys/class/power_supply/battery/charge_control_end_threshold /sys/class/qcom-battery/input_suspend /sys/class/qcom-battery/charging_enabled; do if [ -w \"$n\" ]; then echo CHG_NODE $n; break; fi; done; "
+                        + "cat /data/adb/sboost/charge_state.conf 2>/dev/null";
                 RootShell.Result r = RootShell.run(cmd, 10000);
                 parseStatus(r.output);
                 ui.post(new Runnable() {
@@ -364,6 +480,8 @@ public class MainActivity extends Activity {
         socTempC = -1;
         battTempC = -1;
         zramDisksizeBytes = -1;
+        chargeNode = "";
+        chargeState = "";
         if (out == null) return;
         for (String raw : out.split("\n")) {
             String line = raw.trim();
@@ -401,6 +519,13 @@ public class MainActivity extends Activity {
                 catch (NumberFormatException ignored) {}
             } else if (line.startsWith("CHG_TYPE ")) {
                 chargeType = line.substring(9).trim();
+            } else if (line.startsWith("CHG_NODE ")) {
+                chargeNode = line.substring(9).trim();
+            } else if (line.startsWith("charge_state=")) {
+                chargeState = line.substring(13).trim();
+            } else if (line.startsWith("charge_node=")) {
+                if (chargeNode.isEmpty())
+                    chargeNode = line.substring(12).trim();
             } else if (line.startsWith("BATT_TEMP ")) {
                 try {
                     long t = Long.parseLong(line.substring(10).trim());
@@ -423,23 +548,39 @@ public class MainActivity extends Activity {
     }
 
     private void updateHeaderStatus() {
-        StringBuilder sb = new StringBuilder();
-        sb.append(rootOk ? s("root_ok") : s("no_root"));
-        sb.append("   ");
-        if (!modulePresent) sb.append(s("module_not_installed_status"));
-        else if (moduleDisabled) sb.append(s("module_disabled_status"));
-        else sb.append(s("module_active_status")).append(
-                moduleVersion.isEmpty() ? "" : " " + moduleVersion);
-        sb.append("   ");
-        sb.append(watcherRunning ? s("watcher_running_status") : s("watcher_stopped_status"));
-        headerStatus.setText(sb.toString());
-        headerStatus.setTextColor(rootOk && modulePresent && !moduleDisabled
-                ? GREEN : ACCENT);
+        String[] labels = {
+            rootOk ? s("root_ok") : s("no_root"),
+            !modulePresent ? s("module_not_installed_status")
+                : moduleDisabled ? s("module_disabled_status")
+                : s("module_active_status")
+                    + (moduleVersion.isEmpty() ? "" : " " + moduleVersion),
+            watcherRunning ? s("watcher_running_status")
+                           : s("watcher_stopped_status")
+        };
+        boolean[] good = {
+            rootOk,
+            modulePresent && !moduleDisabled,
+            watcherRunning
+        };
+        for (int i = 0; i < 3; i++) {
+            if (statusChips[i] == null) continue;
+            statusChips[i].setText(labels[i]);
+            statusChips[i].setTextColor(good[i] ? GREEN : ACCENT);
+            GradientDrawable g = new GradientDrawable();
+            g.setCornerRadius(dp(20));
+            g.setColor(good[i] ? Color.rgb(16, 42, 32)
+                               : Color.rgb(48, 38, 16));
+            g.setStroke(dp(1), good[i] ? Color.rgb(30, 92, 64)
+                                       : Color.rgb(110, 84, 32));
+            statusChips[i].setBackground(g);
+        }
     }
 
     // ------------------------------------------------------------ dashboard
     private TextView dynProfile, dynStats, dynGuard;
-    private TextView dynFps, dynDisplay, dynCharge;
+    private TextView dynFps, dynDisplay, dynCharge, dynChargeState;
+    private LinearLayout hzChips;
+    private ProgressBar dynBattBar;
     private ProgressBar dynRamBar;
     private final Map<String, LinearLayout> modeCards = new HashMap<>();
 
@@ -460,7 +601,7 @@ public class MainActivity extends Activity {
         // live status card
         LinearLayout status = card();
         status.addView(text(s("now_running"), 11, GOLD, true));
-        dynProfile = text("", 24, TEXT, true);
+        dynProfile = text("", 28, TEXT, true);
         status.addView(dynProfile);
         dynGuard = text("", 12, ACCENT, false);
         status.addView(dynGuard);
@@ -471,6 +612,9 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(10));
         barLp.topMargin = dp(10); barLp.bottomMargin = dp(8);
         dynRamBar.setLayoutParams(barLp);
+        dynRamBar.setProgressTintList(ColorStateList.valueOf(ACCENT));
+        dynRamBar.setProgressBackgroundTintList(
+                ColorStateList.valueOf(Color.rgb(42, 50, 64)));
         status.addView(dynRamBar);
         dynStats = text("", 13, MUTED, false);
         status.addView(dynStats);
@@ -479,10 +623,14 @@ public class MainActivity extends Activity {
         // FPS + display card
         content.addView(sectionTitle(s("fps_display_section")));
         LinearLayout disp = card();
-        dynFps = text(s("fps_label") + "  —", 24, TEXT, true);
+        dynFps = text(s("fps_label") + "  —", 30, TEXT, true);
         disp.addView(dynFps);
         dynDisplay = text("", 13, MUTED, false);
         disp.addView(dynDisplay);
+        hzChips = new LinearLayout(this);
+        hzChips.setOrientation(LinearLayout.HORIZONTAL);
+        hzChips.setPadding(0, dp(10), 0, dp(2));
+        disp.addView(hzChips);
         disp.addView(guardRow(s("peak_title"), s("peak_desc"),
                 config.peakRefresh, new CompoundButton.OnCheckedChangeListener() {
                     @Override public void onCheckedChanged(CompoundButton b, boolean v) {
@@ -512,6 +660,17 @@ public class MainActivity extends Activity {
         LinearLayout chg = card();
         dynCharge = text("—", 15, TEXT, true);
         chg.addView(dynCharge);
+        dynBattBar = new ProgressBar(this, null,
+                android.R.attr.progressBarStyleHorizontal);
+        dynBattBar.setMax(100);
+        LinearLayout.LayoutParams battLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(10));
+        battLp.topMargin = dp(10); battLp.bottomMargin = dp(6);
+        dynBattBar.setLayoutParams(battLp);
+        dynBattBar.setProgressTintList(ColorStateList.valueOf(GREEN));
+        dynBattBar.setProgressBackgroundTintList(
+                ColorStateList.valueOf(Color.rgb(42, 50, 64)));
+        chg.addView(dynBattBar);
         chg.addView(guardRow(s("charge_boost"), s("charge_boost_desc"),
                 config.chargeBoost, new CompoundButton.OnCheckedChangeListener() {
                     @Override public void onCheckedChanged(CompoundButton b, boolean v) {
@@ -520,6 +679,33 @@ public class MainActivity extends Activity {
                         saveConfigAsync(s("save_failed"));
                     }
                 }));
+        dynChargeState = text("", 13, ACCENT, true);
+        chg.addView(dynChargeState);
+        if (chargeNode.isEmpty() && rootOk && modulePresent) {
+            TextView unsup = text("⚠ " + s("charge_unsupported"),
+                    12, ACCENT, false);
+            unsup.setPadding(0, dp(6), 0, dp(6));
+            chg.addView(unsup);
+        }
+        chg.addView(guardRow(s("charge_bypass"), s("charge_bypass_desc"),
+                config.chargeBypass, new CompoundButton.OnCheckedChangeListener() {
+                    @Override public void onCheckedChanged(CompoundButton b, boolean v) {
+                        if (suppressListeners) return;
+                        config.chargeBypass = v;
+                        saveConfigAsync(s("save_failed"));
+                        refreshStatus(false);
+                    }
+                }));
+        TextView bypassHonest = text(s("charge_bypass_honest"), 12, MUTED, false);
+        bypassHonest.setPadding(0, dp(2), 0, dp(6));
+        chg.addView(bypassHonest);
+        chg.addView(buildChargeLimitSelector());
+        if (!chargeNode.isEmpty()) {
+            TextView nodeText = text(s("charge_node", chargeNode),
+                    11, MUTED, false);
+            nodeText.setPadding(0, dp(4), 0, dp(4));
+            chg.addView(nodeText);
+        }
         chg.addView(guardRow(s("charge_priority"),
                 s("charge_priority_desc"), config.chargePriority,
                 new CompoundButton.OnCheckedChangeListener() {
@@ -622,7 +808,8 @@ public class MainActivity extends Activity {
 
     private TextView sectionTitle(String s) {
         TextView t = text(s.toUpperCase(Locale.ROOT), 12, GOLD, true);
-        t.setPadding(dp(4), dp(10), 0, dp(8));
+        t.setLetterSpacing(0.14f);
+        t.setPadding(dp(6), dp(14), 0, dp(9));
         return t;
     }
 
@@ -650,11 +837,7 @@ public class MainActivity extends Activity {
     private void paintModeCards() {
         for (Map.Entry<String, LinearLayout> e : modeCards.entrySet()) {
             boolean selected = e.getKey().equals(config.masterMode);
-            GradientDrawable g = new GradientDrawable();
-            g.setCornerRadius(dp(16));
-            g.setColor(selected ? Color.rgb(43, 36, 20) : CARD);
-            g.setStroke(dp(selected ? 2 : 1), selected ? ACCENT : CARD_EDGE);
-            e.getValue().setBackground(g);
+            e.getValue().setBackground(accentBg(selected));
             TextView dot = (TextView) e.getValue().findViewWithTag("dot");
             if (dot != null) {
                 dot.setText(selected ? "●" : "○");
@@ -668,7 +851,7 @@ public class MainActivity extends Activity {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(0, dp(6), 0, dp(6));
+        row.setPadding(0, dp(8), 0, dp(8));
         LinearLayout texts = new LinearLayout(this);
         texts.setOrientation(LinearLayout.VERTICAL);
         texts.addView(text(title, 14, TEXT, true));
@@ -676,6 +859,7 @@ public class MainActivity extends Activity {
         row.addView(texts, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         Switch sw = new Switch(this);
+        styleSwitch(sw);
         suppressListeners = true;
         sw.setChecked(value);
         suppressListeners = false;
@@ -816,10 +1000,20 @@ public class MainActivity extends Activity {
                         ProcList.formatRuntime(sec)));
             }
         }
-        if (!chargeType.isEmpty()) {
-            cb.append("\n").append(s("charge_type", chargeType));
+        String prettyType = ChargeControl.prettyChargerType(chargeType);
+        if (!prettyType.isEmpty()) {
+            cb.append("\n").append(s("charge_type", prettyType));
         }
         dynCharge.setText(cb.toString());
+        if (dynBattBar != null && pct >= 0) dynBattBar.setProgress(pct);
+        if (dynChargeState != null) {
+            String st = "";
+            if ("bypass".equals(chargeState)) st = s("charge_state_bypass");
+            else if ("limit".equals(chargeState)) st = s("charge_state_limit");
+            dynChargeState.setText(st);
+            dynChargeState.setVisibility(st.isEmpty()
+                    ? View.GONE : View.VISIBLE);
+        }
     }
 
     // ------------------------------------------------------------ apps tab
@@ -1182,11 +1376,14 @@ public class MainActivity extends Activity {
         b.setText(label);
         b.setTextColor(ACCENT);
         b.setAllCaps(false);
-        GradientDrawable g = new GradientDrawable();
-        g.setColor(Color.rgb(43, 36, 20));
-        g.setCornerRadius(dp(12));
-        g.setStroke(dp(1), ACCENT);
+        GradientDrawable g = new GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{Color.rgb(64, 49, 20), Color.rgb(40, 30, 13)});
+        g.setCornerRadius(dp(16));
+        g.setStroke(dp(1), Color.rgb(140, 106, 40));
         b.setBackground(g);
+        b.setElevation(dp(2));
+        b.setPadding(0, dp(12), 0, dp(12));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -1342,10 +1539,39 @@ public class MainActivity extends Activity {
                     + "   ·   " + s("display_current",
                             String.valueOf(currentHz())));
         }
+        if (hzChips != null) {
+            hzChips.removeAllViews();
+            int now = currentHz();
+            for (int hz : displayRates()) {
+                boolean active = hz == now;
+                TextView chip = text(hz + " Hz", 13,
+                        active ? ACCENT : MUTED, active);
+                chip.setPadding(dp(14), dp(7), dp(14), dp(7));
+                GradientDrawable g = new GradientDrawable();
+                g.setCornerRadius(dp(20));
+                g.setColor(active ? Color.rgb(52, 40, 17)
+                                  : Color.rgb(30, 37, 50));
+                g.setStroke(dp(1), active ? ACCENT : CARD_EDGE);
+                chip.setBackground(g);
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT);
+                lp.rightMargin = dp(8);
+                chip.setLayoutParams(lp);
+                hzChips.addView(chip);
+            }
+        }
         final String fg = foregroundPkg;
         bg.execute(new Runnable() {
             @Override public void run() {
                 final int fps = FpsMeter.fetchBlocking(fg);
+                if (!FpsMeter.lastSource.equals(lastFpsSourceLogged)) {
+                    lastFpsSourceLogged = FpsMeter.lastSource;
+                    RootShell.run("echo \"$(date '+%Y-%m-%d %H:%M:%S') "
+                            + "fps: source=" + FpsMeter.lastSource
+                            + " fg=" + fg + "\" >> "
+                            + SBoostConfig.LOG_PATH + " 2>/dev/null");
+                }
                 ui.post(new Runnable() {
                     @Override public void run() {
                         if (dynFps == null || currentTab != 0) return;
@@ -1446,6 +1672,45 @@ public class MainActivity extends Activity {
             warn.setPadding(0, dp(6), 0, 0);
             wrap.addView(warn);
         }
+        return wrap;
+    }
+
+    // ------------------------------------------- charge limit selector
+    private LinearLayout buildChargeLimitSelector() {
+        LinearLayout wrap = new LinearLayout(this);
+        wrap.setOrientation(LinearLayout.VERTICAL);
+        wrap.setPadding(0, dp(6), 0, dp(6));
+        wrap.addView(text(s("charge_limit"), 14, TEXT, true));
+        wrap.addView(text(s("charge_limit_desc"), 12, MUTED, false));
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setPadding(0, dp(8), 0, 0);
+        for (final int lim : ChargeControl.LIMIT_OPTIONS) {
+            boolean selected = config.chargeLimit == lim;
+            TextView chip = text(lim + "%", 14,
+                    selected ? ACCENT : TEXT, selected);
+            chip.setPadding(dp(14), dp(8), dp(14), dp(8));
+            GradientDrawable g = new GradientDrawable();
+            g.setColor(selected ? Color.rgb(43, 36, 20) : CARD);
+            g.setCornerRadius(dp(12));
+            g.setStroke(dp(1), selected ? ACCENT : MUTED);
+            chip.setBackground(g);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.rightMargin = dp(8);
+            chip.setLayoutParams(lp);
+            chip.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    config.chargeLimit = lim;
+                    saveConfigAsync(s("save_failed"));
+                    showTab(0);
+                    refreshStatus(false);
+                }
+            });
+            row.addView(chip);
+        }
+        wrap.addView(row);
         return wrap;
     }
 

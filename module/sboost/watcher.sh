@@ -28,7 +28,8 @@ mkdir -p "$SBOOST_DATA" 2>/dev/null
 echo $$ > "$SBOOST_PID" 2>/dev/null
 sb_log "watcher: started (pid $$, $SBOOST_VERSION)"
 
-trap 'sb_log "watcher: stopped"; rm -f "$SBOOST_PID" 2>/dev/null; exit 0' TERM INT
+# on exit, charging must be handed back enabled (bypass/limit safety)
+trap 'sb_charge_restore "watcher exit"; sb_log "watcher: stopped"; rm -f "$SBOOST_PID" 2>/dev/null; exit 0' TERM INT
 
 _applied=""
 _cfg_mtime=""
@@ -54,6 +55,9 @@ while true; do
         sb_load_config
         sb_log "watcher: config loaded master_mode=$CFG_MASTER_MODE base_mode=$CFG_BASE_MODE zram_size_gb=$CFG_ZRAM_SIZE_GB bg_cleanup=$CFG_BG_CLEANUP peak_refresh=$CFG_PEAK_REFRESH/${CFG_PEAK_REFRESH_HZ}Hz"
         _applied=""
+        # config changed: enforce bypass/limit immediately (toggle
+        # off must resume charging without waiting for the cycle)
+        sb_charge_apply
     fi
 
     _desired=""
@@ -134,6 +138,12 @@ while true; do
             sb_restore_charge_tiers
             _was_charging=0
         fi
+    fi
+
+    # charging bypass / charge limit: enforce every ~15s (plug and
+    # unplug are caught here; config changes apply instantly above)
+    if [ $(( _loops % 5 )) -eq 0 ]; then
+        sb_charge_apply
     fi
 
     # peak refresh-rate lock: re-apply about once a minute in case

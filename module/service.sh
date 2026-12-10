@@ -6,6 +6,12 @@
 MODDIR="${0%/*}"
 . "$MODDIR/sboost/common.sh"
 
+# SAFETY FIRST (v0.1.6): if a previous session paused charging
+# (bypass/limit) and died, hand charging back enabled immediately -
+# before boot_completed, before the settle delay, before everything.
+mkdir -p /data/adb/sboost 2>/dev/null
+sb_charge_restore "boot"
+
 _i=0
 while [ "$(getprop sys.boot_completed 2>/dev/null)" != "1" ] && [ $_i -lt 60 ]; do
     sleep 2

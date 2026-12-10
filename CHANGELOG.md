@@ -1,5 +1,31 @@
 # SBoost AI Changelog
 
+## v0.1.6 (2026-12-10) — charging bypass/limit + premium UI redesign
+- **Charging bypass** (opt-in, default OFF): while plugged in, charging
+  is paused via the kernel charge-control node (input_suspend /
+  charging_enabled / charge_control_limit / qcom variants, auto-detected
+  and logged) so the battery is not cycled or heated during use.
+  Honest limit: true hardware bypass needs charging-IC support; on
+  some phones the battery may slowly drain while paused.
+- **Charge limit** 70/80/85/90/100% (default 100 = off): charging
+  stops at the limit, resumes 5% below (hysteresis). Bypass takes
+  precedence. Config: `charge_bypass`, `charge_limit`.
+- **Safety restores**: charging is force-resumed at every boot (before
+  boot_completed), on unplug, toggle-off, below 20% battery, safe
+  mode, watcher exit and module uninstall. Unsupported kernels show
+  an honest "not supported" note; thermal charging protection is
+  never touched.
+- **FPS monitor**: more sources (framestats alternate columns, gfxinfo
+  total-frames delta, SurfaceFlinger per-layer latency); the working
+  source is logged once for diagnosability.
+- **Charger type** now shows the active type only (e.g. "PD (USB Power
+  Delivery)") instead of the raw kernel list.
+- **Premium UI redesign**: gradient hero header with status chips,
+  bottom navigation with vector icons, custom gold switches, gradient
+  cards, refresh-rate chips, battery level bar, redesigned overlay
+  pill. All features, 12 languages and RTL kept.
+  App 0.1.6 (versionCode 7). **Not yet device-tested.**
+
 ## v0.1.5 (2026-12-10) — per-app charging priority
 - **Charging priority** (Dashboard → Charging, opt-in master toggle,
   default OFF): assign each user app a tier while charging —

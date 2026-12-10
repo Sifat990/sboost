@@ -133,7 +133,7 @@
  "telegram_author": "Telegram'da Sifat'a yaz",
  "telegram_channel": "Warm Hub kanalı (güncellemeler)",
  "features_section": "Özellikler",
- "features_body": "• Akıllı uygulama bazlı boost — Performance yalnızca seçtiğiniz uygulamalarda\n• Termal + pil korumalı Always Performance modu\n• Balanced ve Battery Saver modları\n• Canlı FPS izleyici + ekran yenileme hızı bilgisi\n• Her zaman en yüksek yenileme hızı kilidi\n• Yüzen overlay: FPS / RAM / sıcaklık / mod\n• Arka plan uygulama listesi + zorla durdurma\n• Uygulama uzun süre arka planda kalırsa uyarı\n• Güvenli önerilen boyutla ZRAM boyutu seçici\n• Güvenli mod bekçisi — kötü açılış asla döngüye girmez\n• KernelSU/Magisk içinde GitHub güncellemeleri\n• 12 dil\n• Sonsuza dek ücretsiz — termal koruma asla kapatılmaz\n• Şarj izleyici + güvenli drain azaltma boost (18W donanım sınırına uyulur)\n• Uygulama başına şarj önceliği: keep / low / blocked",
+ "features_body": "• Akıllı uygulama bazlı boost — Performance yalnızca seçtiğiniz uygulamalarda\n• Termal + pil korumalı Always Performance modu\n• Balanced ve Battery Saver modları\n• Canlı FPS izleyici + ekran yenileme hızı bilgisi\n• Her zaman en yüksek yenileme hızı kilidi\n• Yüzen overlay: FPS / RAM / sıcaklık / mod\n• Arka plan uygulama listesi + zorla durdurma\n• Uygulama uzun süre arka planda kalırsa uyarı\n• Güvenli önerilen boyutla ZRAM boyutu seçici\n• Güvenli mod bekçisi — kötü açılış asla döngüye girmez\n• KernelSU/Magisk içinde GitHub güncellemeleri\n• 12 dil\n• Sonsuza dek ücretsiz — termal koruma asla kapatılmaz\n• Şarj izleyici + güvenli drain azaltma boost (18W donanım sınırına uyulur)\n• Uygulama başına şarj önceliği: keep / low / blocked\\n• Şarj bypass + şarj limiti (kernel desteği varsa)",
  "charging_section": "Şarj",
  "charge_boost": "Şarj boost (drain azaltma)",
  "charge_boost_desc": "Şarj olurken CPU'yu sınırlar ve arka plan drain'ini azaltır, böylece şarj cihazının gücü daha çok pile gider.",
@@ -155,5 +155,14 @@
  "charge_tier_low": "LOW",
  "charge_tier_block": "BLOCK",
  "charge_priority_pick": "Değiştirmek için uygulamaya dokunun: Keep → Low → Block",
- "charge_priority_none": "Henüz uygulama atanmadı — şarjda hepsi çalışır."
+ "charge_priority_none": "Henüz uygulama atanmadı — şarjda hepsi çalışır.",
+ "charge_bypass": "Şarj bypass",
+ "charge_bypass_desc": "Fişe takılıyken şarjı durdurur, böylece pil kullanım sırasında döngüye girmez ve ısınmaz. Şarj, fiş çekildiğinde veya %20'nin altında devam eder.",
+ "charge_bypass_honest": "Dürüst not: gerçek donanım bypass'ı şarj çipi desteği gerektirir. Bu, fişe takılıyken şarjı duraklatır — bazı telefonlarda pil kullanım sırasında yavaşça azalabilir.",
+ "charge_limit": "Şarj limiti",
+ "charge_limit_desc": "Bu seviyede şarjı durdurur; şarj, bu seviyenin %5 altında devam eder. %100 = limit yok.",
+ "charge_state_bypass": "🔌 Bypass aktif — fişe takılıyken şarj duraklatıldı",
+ "charge_state_limit": "🔌 Şarj limitine ulaşıldı — şarj duraklatıldı",
+ "charge_unsupported": "Şarj bypass/limiti bu kernelde desteklenmiyor (şarj kontrol düğümü bulunamadı).",
+ "charge_node": "Şarj kontrolü: %s"
 }

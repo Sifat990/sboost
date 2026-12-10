@@ -133,7 +133,7 @@
  "telegram_author": "Chat Sifat di Telegram",
  "telegram_channel": "Channel Warm Hub (update)",
  "features_section": "Fitur",
- "features_body": "• Boost pintar per app — Performance hanya di app pilihan Anda\n• Mode Always Performance dengan penjaga termal + baterai\n• Mode Balanced & Battery Saver\n• Monitor FPS langsung + info refresh rate layar\n• Kunci selalu di refresh rate puncak\n• Overlay melayang: FPS / RAM / suhu / mode\n• Daftar app latar + paksa berhenti\n• Peringatan jika app lama di latar\n• Pemilih ukuran ZRAM dengan rekomendasi aman\n• Penjaga safe-mode — boot buruk tidak akan loop\n• Update GitHub langsung di KernelSU/Magisk\n• 12 bahasa\n• Gratis selamanya — perlindungan termal tidak pernah dimatikan\n• Monitor pengisian + boost aman kurangi drain (batas hardware 18W dihormati)\n• Prioritas pengisian per app: keep / low / blocked",
+ "features_body": "• Boost pintar per app — Performance hanya di app pilihan Anda\n• Mode Always Performance dengan penjaga termal + baterai\n• Mode Balanced & Battery Saver\n• Monitor FPS langsung + info refresh rate layar\n• Kunci selalu di refresh rate puncak\n• Overlay melayang: FPS / RAM / suhu / mode\n• Daftar app latar + paksa berhenti\n• Peringatan jika app lama di latar\n• Pemilih ukuran ZRAM dengan rekomendasi aman\n• Penjaga safe-mode — boot buruk tidak akan loop\n• Update GitHub langsung di KernelSU/Magisk\n• 12 bahasa\n• Gratis selamanya — perlindungan termal tidak pernah dimatikan\n• Monitor pengisian + boost aman kurangi drain (batas hardware 18W dihormati)\n• Prioritas pengisian per app: keep / low / blocked\\n• Bypass pengisian + batas pengisian (jika didukung kernel)",
  "charging_section": "Pengisian",
  "charge_boost": "Boost pengisian (kurangi drain)",
  "charge_boost_desc": "Saat mengisi, membatasi CPU dan mengurangi drain latar agar lebih banyak daya charger masuk ke baterai.",
@@ -155,5 +155,14 @@
  "charge_tier_low": "LOW",
  "charge_tier_block": "BLOCK",
  "charge_priority_pick": "Ketuk app untuk berganti: Keep → Low → Block",
- "charge_priority_none": "Belum ada app ditetapkan — semua app berjalan saat mengisi."
+ "charge_priority_none": "Belum ada app ditetapkan — semua app berjalan saat mengisi.",
+ "charge_bypass": "Bypass pengisian",
+ "charge_bypass_desc": "Saat terhubung ke charger, menghentikan pengisian agar baterai tidak terus diisi/dikosongkan dan tidak panas saat digunakan. Pengisian dilanjutkan saat dicabut atau di bawah 20%.",
+ "charge_bypass_honest": "Catatan jujur: bypass hardware sejati membutuhkan dukungan chip pengisian. Ini menjeda pengisian saat terhubung ke charger — di beberapa ponsel baterai mungkin perlahan berkurang saat digunakan.",
+ "charge_limit": "Batas pengisian",
+ "charge_limit_desc": "Berhenti mengisi pada level ini; pengisian dilanjutkan 5% di bawahnya. 100% = tanpa batas.",
+ "charge_state_bypass": "🔌 Bypass aktif — pengisian dijeda saat terhubung ke charger",
+ "charge_state_limit": "🔌 Batas pengisian tercapai — pengisian dijeda",
+ "charge_unsupported": "Bypass/batas pengisian tidak didukung di kernel ini (node kontrol pengisian tidak ditemukan).",
+ "charge_node": "Kontrol pengisian: %s"
 }

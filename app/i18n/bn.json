@@ -133,7 +133,7 @@
  "telegram_author": "Telegram-এ Sifat-কে message করো",
  "telegram_channel": "Warm Hub channel (update)",
  "features_section": "Features",
- "features_body": "• Smart per-app boost — শুধু select করা app-এ Performance\n• Always Performance mode, thermal + battery guard সহ\n• Balanced ও Battery Saver mode\n• Live FPS monitor + display refresh-rate তথ্য\n• সবসময় peak refresh rate lock\n• Floating overlay: FPS / RAM / temperature / mode\n• Background apps list + force-stop\n• App অনেকক্ষণ background-এ চললে alert\n• নিরাপদ recommended সাইজসহ ZRAM selector\n• Safe-mode watchdog — খারাপ boot কখনো loop হবে না\n• KernelSU/Magisk-এই GitHub update\n• ১২টা ভাষা\n• চিরদিন free — thermal protection কখনো বন্ধ হয় না\n• Charging monitor + নিরাপদ drain-কমানো boost (18W hardware সীমা মানা হয়)\n• App অনুযায়ী charging priority: keep / low / blocked",
+ "features_body": "• Smart per-app boost — শুধু select করা app-এ Performance\n• Always Performance mode, thermal + battery guard সহ\n• Balanced ও Battery Saver mode\n• Live FPS monitor + display refresh-rate তথ্য\n• সবসময় peak refresh rate lock\n• Floating overlay: FPS / RAM / temperature / mode\n• Background apps list + force-stop\n• App অনেকক্ষণ background-এ চললে alert\n• নিরাপদ recommended সাইজসহ ZRAM selector\n• Safe-mode watchdog — খারাপ boot কখনো loop হবে না\n• KernelSU/Magisk-এই GitHub update\n• ১২টা ভাষা\n• চিরদিন free — thermal protection কখনো বন্ধ হয় না\n• Charging monitor + নিরাপদ drain-কমানো boost (18W hardware সীমা মানা হয়)\n• App অনুযায়ী charging priority: keep / low / blocked\n• Charging bypass + charge limit (kernel support থাকলে)",
  "charging_section": "Charging",
  "charge_boost": "Charging boost (drain কমানো)",
  "charge_boost_desc": "Charge হওয়ার সময় CPU cap করে background drain কমায়, যাতে charger-এর বেশি power ব্যাটারিতে যায়।",
@@ -155,5 +155,14 @@
  "charge_tier_low": "LOW",
  "charge_tier_block": "BLOCK",
  "charge_priority_pick": "App-এ tap করলেই বদলাবে: Keep → Low → Block",
- "charge_priority_none": "এখনো কোনো app assign করা হয়নি — charge-এর সময় সব app চলবে।"
+ "charge_priority_none": "এখনো কোনো app assign করা হয়নি — charge-এর সময় সব app চলবে।",
+ "charge_bypass": "Charging bypass",
+ "charge_bypass_desc": "Plug লাগানো থাকলে charging বন্ধ রাখে, যাতে ব্যবহারের সময় battery cycle বা গরম না হয়। Plug খুললে বা 20%-এর নিচে গেলে charging আবার শুরু হয়।",
+ "charge_bypass_honest": "সত্যি কথা: আসল hardware bypass-এর জন্য charging-chip support লাগে। এটা plug লাগানো অবস্থায় charging pause করে — কিছু phone-এ ব্যবহারের সময় battery আস্তে আস্তে কমতে পারে।",
+ "charge_limit": "Charge limit",
+ "charge_limit_desc": "এই level-এ charging বন্ধ হবে; এর 5% নিচে নামলে আবার শুরু হবে। 100% = কোনো limit নেই।",
+ "charge_state_bypass": "🔌 Bypass active — plug লাগানো অবস্থায় charging pause করা আছে",
+ "charge_state_limit": "🔌 Charge limit পৌঁছে গেছে — charging pause করা আছে",
+ "charge_unsupported": "এই kernel-এ charging bypass/limit support করে না (কোনো charge-control node পাওয়া যায়নি)।",
+ "charge_node": "Charge control: %s"
 }

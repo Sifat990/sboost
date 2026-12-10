@@ -95,6 +95,51 @@ public class TestMain {
         eq(cp.chargeApps.size(),2,"cfg chargeapp invalid rejected");
         eq(SBoostConfig.parse(cp.serialize()).chargeApps.get("com.example.app"),"block","cfg chargeapp roundtrip");
         eq(new SBoostConfig().chargePriority,false,"cfg charge priority default off");
+        // ---- ChargeControl decide (mirror of shell sb_charge_decide)
+        eq(ChargeControl.decide(false,true,80,90,true),"resume","bypass unplug resumes");
+        eq(ChargeControl.decide(true,true,100,55,false),"stop","bypass stops");
+        eq(ChargeControl.decide(true,true,100,19,true),"resume","bypass floor 20 resumes");
+        eq(ChargeControl.decide(true,true,100,20,false),"stop","bypass at 20 stops");
+        eq(ChargeControl.decide(true,false,80,80,false),"stop","limit reached stops");
+        eq(ChargeControl.decide(true,false,80,79,false),"hold","limit hysteresis hold");
+        eq(ChargeControl.decide(true,false,80,76,true),"hold","limit hold stopped");
+        eq(ChargeControl.decide(true,false,80,75,true),"resume","limit resume 5 below");
+        eq(ChargeControl.decide(true,false,100,99,false),"resume","limit 100 off");
+        eq(ChargeControl.decide(true,true,70,65,false),"stop","bypass beats limit");
+        eq(ChargeControl.decide(true,false,80,-1,false),"stop","unknown cap treated full");
+        isTrue(ChargeControl.isValidLimit(85),"limit 85 valid");
+        isTrue(!ChargeControl.isValidLimit(75),"limit 75 invalid");
+
+        // ---- charger type cleanup (his real kernel string)
+        eq(ChargeControl.prettyChargerType(
+            "Fast Unknown SDP DCP CDP ACA C [PD] PD_DRP PD_PPS BrickID"),
+            "PD (USB Power Delivery)","charger type PD bracket");
+        eq(ChargeControl.prettyChargerType("Unknown SDP [DCP] CDP"),
+            "DCP (dedicated charger)","charger type DCP");
+        eq(ChargeControl.prettyChargerType("Fast"),"Fast","charger type single");
+        eq(ChargeControl.prettyChargerType(""),"","charger type empty");
+        eq(ChargeControl.prettyChargerType(null),"","charger type null");
+
+        // ---- FPS new sources
+        eq(FpsMeter.parseTotalFrames("Total frames rendered: 12345"),12345L,"total frames parse");
+        eq(FpsMeter.parseTotalFrames("nothing"),-1L,"total frames absent");
+        eq(FpsMeter.summaryDeltaFps("com.x.y",1000,10000),-1,"summary arm baseline");
+        eq(FpsMeter.summaryDeltaFps("com.x.y",1060,11000),60,"summary delta 60fps");
+        eq(FpsMeter.summaryDeltaFps("com.x.y",10,12000),-1,"summary counter reset re-arms");
+        eq(FpsMeter.pickLayerName("SurfaceView - com.x.y/com.x.y.Main#0\nother","com.x.y"),
+            "SurfaceView - com.x.y/com.x.y.Main#0","layer pick");
+        eq(FpsMeter.pickLayerName("nothing here","com.x.y"),null,"layer pick none");
+        String altCol="Flags,IntendedVsync,SwapBuffers\n0,1,"+(now-1000)+"\n0,1,"+(now-2000)+"\n";
+        eq(FpsMeter.parseFramestats(altCol,now),2,"framestats alt column");
+
+        // ---- config bypass/limit roundtrip
+        SBoostConfig cb=SBoostConfig.parse("charge_bypass=1\ncharge_limit=85\n");
+        eq(cb.chargeBypass,true,"cfg bypass on"); eq(cb.chargeLimit,85,"cfg limit 85");
+        eq(SBoostConfig.parse(cb.serialize()).chargeLimit,85,"cfg limit roundtrip");
+        eq(SBoostConfig.parse("charge_limit=75\n").chargeLimit,100,"cfg bad limit rejected");
+        eq(new SBoostConfig().chargeBypass,false,"cfg bypass default off");
+        eq(new SBoostConfig().chargeLimit,100,"cfg limit default 100");
+
         System.out.println("TESTS: "+pass+" pass, "+fail+" fail");
         if(fail>0) System.exit(1);
     }

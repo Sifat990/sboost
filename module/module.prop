@@ -1,7 +1,7 @@
 id=sboost
 name=SBoost AI
-version=v0.1.5
-versionCode=6
+version=v0.1.6
+versionCode=7
 author=Sifat
-description=Smart per-app performance + FPS monitor, peak refresh-rate lock, background alerts, charging monitor, ZRAM selector. Free module by Sifat. No thermal disabling, fully reversible.
+description=Smart per-app performance + FPS monitor, peak refresh lock, charging bypass/charge limit, background alerts, ZRAM selector. Free module by Sifat. No thermal disabling, fully reversible.
 updateJson=https://raw.githubusercontent.com/Sifat990/sboost/main/update.json

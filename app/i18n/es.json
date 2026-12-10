@@ -133,7 +133,7 @@
  "telegram_author": "Escribir a Sifat en Telegram",
  "telegram_channel": "Canal Warm Hub (novedades)",
  "features_section": "Funciones",
- "features_body": "• Boost inteligente por app: Performance solo en las apps que elijas\n• Modo Always Performance con protección térmica y de batería\n• Modos Balanced y Battery Saver\n• Monitor FPS en vivo + info de refresco de pantalla\n• Bloqueo siempre a tasa de refresco máxima\n• Overlay flotante: FPS / RAM / temperatura / modo\n• Lista de apps en segundo plano + forzar cierre\n• Alerta si una app lleva mucho en segundo plano\n• Selector de tamaño ZRAM con tamaño recomendado seguro\n• Vigilancia de modo seguro: un mal arranque nunca se repite\n• Actualizaciones de GitHub en KernelSU/Magisk\n• 12 idiomas\n• Gratis siempre: la protección térmica nunca se desactiva\n• Monitor de carga + boost seguro de menos consumo (se respeta el límite de 18W)\n• Prioridad de carga por app: keep / low / blocked",
+ "features_body": "• Boost inteligente por app: Performance solo en las apps que elijas\n• Modo Always Performance con protección térmica y de batería\n• Modos Balanced y Battery Saver\n• Monitor FPS en vivo + info de refresco de pantalla\n• Bloqueo siempre a tasa de refresco máxima\n• Overlay flotante: FPS / RAM / temperatura / modo\n• Lista de apps en segundo plano + forzar cierre\n• Alerta si una app lleva mucho en segundo plano\n• Selector de tamaño ZRAM con tamaño recomendado seguro\n• Vigilancia de modo seguro: un mal arranque nunca se repite\n• Actualizaciones de GitHub en KernelSU/Magisk\n• 12 idiomas\n• Gratis siempre: la protección térmica nunca se desactiva\n• Monitor de carga + boost seguro de menos consumo (se respeta el límite de 18W)\n• Prioridad de carga por app: keep / low / blocked\n• Bypass de carga + límite de carga (si el kernel lo admite)",
  "charging_section": "Carga",
  "charge_boost": "Boost de carga (menos consumo)",
  "charge_boost_desc": "Al cargar, limita la CPU y reduce el consumo en segundo plano para que más energía del cargador vaya a la batería.",
@@ -155,5 +155,14 @@
  "charge_tier_low": "LOW",
  "charge_tier_block": "BLOCK",
  "charge_priority_pick": "Toca una app para cambiar: Keep → Low → Block",
- "charge_priority_none": "Ninguna app asignada aún: todas siguen al cargar."
+ "charge_priority_none": "Ninguna app asignada aún: todas siguen al cargar.",
+ "charge_bypass": "Bypass de carga",
+ "charge_bypass_desc": "Mientras está enchufado, detiene la carga para que la batería no se cicle ni se caliente durante el uso. La carga se reanuda al desenchufar o por debajo del 20%.",
+ "charge_bypass_honest": "Nota honesta: el bypass de hardware real necesita soporte del chip de carga. Esto pausa la carga mientras está enchufado: en algunos teléfonos la batería puede descargarse lentamente durante el uso.",
+ "charge_limit": "Límite de carga",
+ "charge_limit_desc": "Detiene la carga en este nivel; se reanuda 5% por debajo. 100% = sin límite.",
+ "charge_state_bypass": "🔌 Bypass activo: carga en pausa mientras está enchufado",
+ "charge_state_limit": "🔌 Límite de carga alcanzado: carga en pausa",
+ "charge_unsupported": "El bypass/límite de carga no es compatible con este kernel (no se encontró ningún nodo de control de carga).",
+ "charge_node": "Control de carga: %s"
 }

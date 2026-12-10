@@ -133,7 +133,7 @@
  "telegram_author": "Sifat auf Telegram schreiben",
  "telegram_channel": "Warm Hub Kanal (Updates)",
  "features_section": "Funktionen",
- "features_body": "• Smarter Boost pro App — Performance nur in gewählten Apps\n• Always Performance Modus mit Thermal- + Akku-Schutz\n• Balanced & Battery Saver Modi\n• Live-FPS-Monitor + Display-Bildwiederholrate\n• Sperre immer auf maximaler Bildwiederholrate\n• Schwebendes Overlay: FPS / RAM / Temperatur / Modus\n• Hintergrund-App-Liste + Beenden erzwingen\n• Warnung, wenn eine App lange im Hintergrund läuft\n• ZRAM-Größenwahl mit sicherer Empfehlung\n• Safe-Mode-Wächter — ein schlechter Boot loopt nie\n• GitHub-Updates direkt in KernelSU/Magisk\n• 12 Sprachen\n• Für immer kostenlos — Thermal-Schutz wird nie deaktiviert\n• Lade-Monitor + sicherer Verbrauchs-Boost (18W Hardware-Grenze respektiert)\n• Lade-Priorität pro App: keep / low / blocked",
+ "features_body": "• Smarter Boost pro App — Performance nur in gewählten Apps\n• Always Performance Modus mit Thermal- + Akku-Schutz\n• Balanced & Battery Saver Modi\n• Live-FPS-Monitor + Display-Bildwiederholrate\n• Sperre immer auf maximaler Bildwiederholrate\n• Schwebendes Overlay: FPS / RAM / Temperatur / Modus\n• Hintergrund-App-Liste + Beenden erzwingen\n• Warnung, wenn eine App lange im Hintergrund läuft\n• ZRAM-Größenwahl mit sicherer Empfehlung\n• Safe-Mode-Wächter — ein schlechter Boot loopt nie\n• GitHub-Updates direkt in KernelSU/Magisk\n• 12 Sprachen\n• Für immer kostenlos — Thermal-Schutz wird nie deaktiviert\n• Lade-Monitor + sicherer Verbrauchs-Boost (18W Hardware-Grenze respektiert)\n• Lade-Priorität pro App: keep / low / blocked\\n• Lade-Bypass + Ladelimit (sofern vom Kernel unterstützt)",
  "charging_section": "Laden",
  "charge_boost": "Lade-Boost (weniger Verbrauch)",
  "charge_boost_desc": "Beim Laden begrenzt es die CPU und senkt den Hintergrundverbrauch, damit mehr Ladeleistung in den Akku geht.",
@@ -155,5 +155,14 @@
  "charge_tier_low": "LOW",
  "charge_tier_block": "BLOCK",
  "charge_priority_pick": "App antippen zum Wechseln: Keep → Low → Block",
- "charge_priority_none": "Noch keine Apps zugewiesen — beim Laden laufen alle."
+ "charge_priority_none": "Noch keine Apps zugewiesen — beim Laden laufen alle.",
+ "charge_bypass": "Lade-Bypass",
+ "charge_bypass_desc": "Stoppt bei angeschlossenem Netzteil den Ladevorgang, damit der Akku während der Nutzung nicht zykliert oder erhitzt wird. Das Laden wird beim Ausstecken oder unter 20 % fortgesetzt.",
+ "charge_bypass_honest": "Ehrlicher Hinweis: Echter Hardware-Bypass braucht Unterstützung durch den Lade-Chip. Hier wird das Laden pausiert, solange das Netzteil angeschlossen ist — bei manchen Handys kann sich der Akku während der Nutzung langsam entladen.",
+ "charge_limit": "Ladelimit",
+ "charge_limit_desc": "Stoppt das Laden bei diesem Stand; das Laden wird 5 % darunter fortgesetzt. 100 % = kein Limit.",
+ "charge_state_bypass": "🔌 Bypass aktiv — Laden pausiert bei angeschlossenem Netzteil",
+ "charge_state_limit": "🔌 Ladelimit erreicht — Laden pausiert",
+ "charge_unsupported": "Lade-Bypass/-Limit wird auf diesem Kernel nicht unterstützt (kein Knoten zur Ladesteuerung gefunden).",
+ "charge_node": "Ladesteuerung: %s"
 }

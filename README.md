@@ -53,7 +53,7 @@ right-to-left. Log output stays English (it is diagnostics). Translations
 are community-quality and not yet native-speaker reviewed — corrections
 are welcome.
 
-## Features (v0.1.5)
+## Features (v0.1.6)
 
 - **FPS monitor** — live foreground-app FPS on the dashboard and in the
   floating overlay (gfxinfo framestats; honest "—" when unavailable).
@@ -72,6 +72,21 @@ are welcome.
   speed is set by your charger and phone hardware (**18W max on
   Redmi A4 5G**) — no module can safely exceed it, and SBoost never
   touches charging current limits or thermal charging protection.
+- **Charging bypass + charge limit** (opt-in, default OFF / 100%) —
+  while plugged in, charging can be **paused** (bypass) so the battery
+  is not cycled or heated during use, and/or stopped at a **charge
+  limit** (70/80/85/90%), resuming 5% below it. Works only if the
+  kernel exposes a charge-control node (`input_suspend`,
+  `charging_enabled`, `charge_control_limit`, qcom variants — detected
+  automatically and shown in the app; otherwise an honest
+  "not supported on this kernel" note). True hardware bypass needs
+  charging-IC support; on some phones the battery may slowly drain
+  while paused. **Safety**: charging is force-resumed at every boot,
+  on unplug, toggle-off, below 20% battery, safe mode, watcher exit
+  and uninstall — it can never stay disabled. Config:
+  `charge_bypass=0|1`, `charge_limit=70|80|85|90|100`.
+- **Premium UI** — gradient hero header with status chips, bottom
+  navigation with icons, custom switches, refresh-rate chips.
 - **Per-app charging priority** (opt-in, default OFF) — while charging,
   each app you assign is **Keep running** (untouched, the default),
   **Low priority** (reniced +10, restored on unplug) or **Blocked**

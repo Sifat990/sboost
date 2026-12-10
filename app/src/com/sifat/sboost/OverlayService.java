@@ -93,13 +93,17 @@ public class OverlayService extends Service {
         pill = new TextView(this);
         pill.setLayoutDirection(Strings.isRtl(Strings.lang(this))
                 ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
-        pill.setTextColor(Color.rgb(242, 244, 248));
+        pill.setTextColor(Color.rgb(245, 201, 122));
+        pill.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
         pill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        pill.setPadding(dp(12), dp(7), dp(12), dp(7));
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(Color.argb(215, 14, 17, 22));
-        bg.setCornerRadius(dp(18));
-        bg.setStroke(dp(1), Color.argb(160, 245, 181, 68));
+        pill.setPadding(dp(16), dp(9), dp(16), dp(9));
+        pill.setElevation(dp(6));
+        GradientDrawable bg = new GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{Color.argb(232, 34, 28, 16),
+                        Color.argb(232, 14, 17, 24)});
+        bg.setCornerRadius(dp(24));
+        bg.setStroke(dp(1), Color.argb(190, 245, 181, 68));
         pill.setBackground(bg);
         pill.setText("SBoost …");
 

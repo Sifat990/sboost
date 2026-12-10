@@ -22,6 +22,8 @@ import java.util.regex.Pattern;
  *   charge_boost=0|1  (v0.1.4, opt-in: drain reduction while charging)
  *   charge_priority=0|1 (v0.1.5, opt-in master toggle, default off)
  *   chargeapp.<package.name>=keep|low|block (per-app charging tier)
+ *   charge_bypass=0|1 (v0.1.6, opt-in, default off: pause charging while plugged)
+ *   charge_limit=70|80|85|90|100 (v0.1.6, default 100 = no limit)
  *   app.<package.name>=performance|balanced
  */
 public final class SBoostConfig {
@@ -47,6 +49,8 @@ public final class SBoostConfig {
     public boolean bgAlert = true;
     public boolean chargeBoost = false;
     public boolean chargePriority = false;
+    public boolean chargeBypass = false;
+    public int chargeLimit = 100;
     /** package -> keep|low|block while charging */
     public final LinkedHashMap<String, String> chargeApps = new LinkedHashMap<>();
     /** package -> profile (performance|balanced), insertion ordered */
@@ -115,6 +119,15 @@ public final class SBoostConfig {
                 case "charge_priority":
                     c.chargePriority = "1".equals(v);
                     break;
+                case "charge_bypass":
+                    c.chargeBypass = "1".equals(v);
+                    break;
+                case "charge_limit":
+                    try {
+                        int lim = Integer.parseInt(v);
+                        if (ChargeControl.isValidLimit(lim)) c.chargeLimit = lim;
+                    } catch (NumberFormatException ignored) {}
+                    break;
                 default:
                     if (k.startsWith("chargeapp.")) {
                         String pkg = k.substring(10);
@@ -151,6 +164,9 @@ public final class SBoostConfig {
         sb.append("bg_alert=").append(bgAlert ? '1' : '0').append('\n');
         sb.append("charge_boost=").append(chargeBoost ? '1' : '0').append('\n');
         sb.append("charge_priority=").append(chargePriority ? '1' : '0').append('\n');
+        sb.append("charge_bypass=").append(chargeBypass ? '1' : '0').append('\n');
+        sb.append("charge_limit=").append(
+                ChargeControl.isValidLimit(chargeLimit) ? chargeLimit : 100).append('\n');
         for (Map.Entry<String, String> e : chargeApps.entrySet()) {
             if (isValidPackage(e.getKey())) {
                 sb.append("chargeapp.").append(e.getKey()).append('=')

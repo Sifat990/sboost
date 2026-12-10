@@ -5,7 +5,7 @@
 #  - thermal protection is NEVER touched or disabled
 #  - performance governor is NEVER locked; schedutil stays in charge
 
-SBOOST_VERSION="v0.1.5"
+SBOOST_VERSION="v0.1.6"
 SBOOST_DATA="${SBOOST_DATA_OVERRIDE:-/data/adb/sboost}"
 SBOOST_CONFIG="$SBOOST_DATA/config.conf"
 SBOOST_STATE="$SBOOST_DATA/state.conf"
@@ -42,6 +42,8 @@ sb_log() {
 #   bg_alert=0|1           (v0.1.4, app-side background alert)
 #   charge_boost=0|1       (v0.1.4, opt-in drain reduction while charging)
 #   charge_priority=0|1    (v0.1.5, opt-in master toggle, default 0)
+#   charge_bypass=0|1      (v0.1.6, opt-in, default 0: pause charging while plugged)
+#   charge_limit=70|80|85|90|100 (v0.1.6, default 100 = no limit)
 #   chargeapp.<pkg>=keep|low|block (per-app charging tier)
 #   app.<package.name>=performance|balanced
 CFG_MASTER_MODE="smart"
@@ -56,6 +58,8 @@ CFG_PEAK_REFRESH_HZ="0"
 CFG_BG_ALERT="1"
 CFG_CHARGE_BOOST="0"
 CFG_CHARGE_PRIORITY="0"
+CFG_CHARGE_BYPASS="0"
+CFG_CHARGE_LIMIT="100"
 
 sb_load_config() {
     CFG_MASTER_MODE="smart"
@@ -70,6 +74,8 @@ sb_load_config() {
     CFG_BG_ALERT="1"
     CFG_CHARGE_BOOST="0"
     CFG_CHARGE_PRIORITY="0"
+    CFG_CHARGE_BYPASS="0"
+    CFG_CHARGE_LIMIT="100"
     [ -f "$SBOOST_CONFIG" ] || return 0
     while IFS='=' read -r _k _v; do
         case "$_k" in
@@ -103,6 +109,10 @@ sb_load_config() {
                 case "$_v" in 0|1) CFG_CHARGE_BOOST="$_v" ;; esac ;;
             charge_priority)
                 case "$_v" in 0|1) CFG_CHARGE_PRIORITY="$_v" ;; esac ;;
+            charge_bypass)
+                case "$_v" in 0|1) CFG_CHARGE_BYPASS="$_v" ;; esac ;;
+            charge_limit)
+                case "$_v" in 70|80|85|90|100) CFG_CHARGE_LIMIT="$_v" ;; esac ;;
         esac
     done < "$SBOOST_CONFIG"
 }
@@ -133,6 +143,8 @@ peak_refresh_hz=0
 bg_alert=1
 charge_boost=0
 charge_priority=0
+charge_bypass=0
+charge_limit=100
 app.ai.antigem=performance
 EOF
         chmod 644 "$SBOOST_CONFIG" 2>/dev/null
@@ -473,4 +485,185 @@ sb_restore_charge_tiers() {
         # block tier: simply allowed to run again, never auto-launched
     done
     sb_log "charge_priority: charger disconnected, tiers restored"
+}
+
+# ------------------------------------------- charging bypass / limit
+# v0.1.6. True hardware bypass needs charging-IC support; what a module
+# CAN do on kernels exposing a charge-control node is pause charging
+# while plugged in (battery not cycled/heated during use) and/or stop
+# at a charge limit. Thermal charging protection is never touched and
+# charging current limits are never raised.
+#
+# Node kinds and stop/resume values:
+#   suspend  (input_suspend)                stop=1  resume=0
+#   enabled  (charging_enabled etc.)        stop=0  resume=1
+#   limit    (charge_control_limit/threshold) stop=<pct> resume=100
+# SAFETY: charging is force-resumed at every boot (service.sh, before
+# anything else), on unplug, on toggle-off, below 20% battery, in safe
+# mode, and when the watcher exits. It must never stay disabled.
+SB_CHARGE_NODE=""
+SB_CHARGE_KIND=""
+SB_CHARGE_STOPPED="0"
+SB_CHARGE_STATE="off"
+_SB_CHARGE_DETECTED="0"
+# overridable for local tests: space-separated path:kind entries
+SB_CHARGE_CANDIDATES="${SB_CHARGE_CANDIDATES_OVERRIDE:-/sys/class/power_supply/battery/input_suspend:suspend /sys/class/power_supply/battery/charging_enabled:enabled /sys/class/power_supply/battery/battery_charging_enabled:enabled /sys/class/power_supply/usb/input_suspend:suspend /sys/class/power_supply/battery/charge_control_limit:limit /sys/class/power_supply/battery/charge_control_end_threshold:limit /sys/class/qcom-battery/input_suspend:suspend /sys/class/qcom-battery/charging_enabled:enabled}"
+
+sb_charge_detect() {
+    [ "$_SB_CHARGE_DETECTED" = "1" ] && return 0
+    _SB_CHARGE_DETECTED="1"
+    for _e in $SB_CHARGE_CANDIDATES; do
+        _path="${_e%:*}"; _kind="${_e##*:}"
+        if [ -f "$_path" ] && [ -w "$_path" ]; then
+            SB_CHARGE_NODE="$_path"
+            SB_CHARGE_KIND="$_kind"
+            sb_log "charge_control: node=$_path kind=$_kind"
+            return 0
+        fi
+    done
+    SB_CHARGE_NODE=""; SB_CHARGE_KIND=""
+    sb_log "charge_control: no writable charge-control node found (bypass/limit unsupported on this kernel)"
+    return 1
+}
+
+# 1 = charger plugged in (any external power), 0 = on battery.
+# NOTE: battery/status alone is not enough - with charging paused it
+# reads "Not charging"/"Discharging" while still plugged in.
+SB_PLUGGED_OVERRIDE="${SB_PLUGGED_OVERRIDE:-}"
+sb_plugged_in() {
+    if [ -n "$SB_PLUGGED_OVERRIDE" ]; then echo "$SB_PLUGGED_OVERRIDE"; return 0; fi
+    for _ps in /sys/class/power_supply/*; do
+        _type=$(cat "$_ps/type" 2>/dev/null)
+        case "$_type" in
+            USB|Mains|Wireless)
+                _on=$(cat "$_ps/online" 2>/dev/null)
+                [ "$_on" = "1" ] && { echo 1; return 0; }
+                ;;
+        esac
+    done
+    # fallback: battery status says charging/full
+    _s=$(cat /sys/class/power_supply/battery/status 2>/dev/null)
+    case "$_s" in Charging|Full) echo 1 ;; *) echo 0 ;; esac
+}
+
+# Pure decision: sb_charge_decide plugged bypass limit capacity stopped
+# echoes stop|resume|hold. Unit-tested via tests/run_tests.sh.
+sb_charge_decide() {
+    _plugged="$1"; _bypass="$2"; _limit="$3"; _cap="$4"; _stopped="$5"
+    [ "$_plugged" = "1" ] || { echo resume; return 0; }
+    case "$_cap" in ''|*[!0-9]*) _cap=100 ;; esac
+    # floor: never keep charging paused on a low battery
+    [ "$_cap" -lt 20 ] && { echo resume; return 0; }
+    # bypass takes precedence over the limit
+    [ "$_bypass" = "1" ] && { echo stop; return 0; }
+    case "$_limit" in 70|80|85|90)
+        [ "$_cap" -ge "$_limit" ] && { echo stop; return 0; }
+        [ "$_cap" -le $(( _limit - 5 )) ] && { echo resume; return 0; }
+        echo hold; return 0 ;;
+    esac
+    echo resume
+}
+
+_sb_charge_write() {
+    # $1 = stop|resume ; writes the node value for the detected kind
+    [ -n "$SB_CHARGE_NODE" ] || return 1
+    _cap=$(sb_battery_level)
+    case "$SB_CHARGE_KIND" in
+        suspend) [ "$1" = "stop" ] && _v=1 || _v=0 ;;
+        enabled) [ "$1" = "stop" ] && _v=0 || _v=1 ;;
+        limit)
+            if [ "$1" = "stop" ]; then
+                # bypass: hold at current level; limit: the limit itself
+                if [ "$CFG_CHARGE_BYPASS" = "1" ]; then _v="$_cap"; else _v="$CFG_CHARGE_LIMIT"; fi
+            else
+                _v=100
+            fi ;;
+        *) return 1 ;;
+    esac
+    sb_write_node "$SB_CHARGE_NODE" "$_v"
+}
+
+sb_charge_write_state() {
+    mkdir -p "$SBOOST_DATA" 2>/dev/null
+    {
+        echo "charge_state=$SB_CHARGE_STATE"
+        echo "charge_node=$SB_CHARGE_NODE"
+        echo "charge_kind=$SB_CHARGE_KIND"
+        echo "updated=$(date +%s 2>/dev/null || echo 0)"
+    } > "$SBOOST_DATA/charge_state.conf.tmp" 2>/dev/null && \
+        mv -f "$SBOOST_DATA/charge_state.conf.tmp" "$SBOOST_DATA/charge_state.conf" 2>/dev/null
+}
+
+# Force charging back ON. Called at boot, on unplug, toggle-off,
+# safe mode and watcher exit - charging must never stay disabled.
+sb_charge_restore() {
+    sb_charge_detect >/dev/null 2>&1
+    if [ -n "$SB_CHARGE_NODE" ]; then
+        if _sb_charge_write resume; then
+            [ "$SB_CHARGE_STOPPED" = "1" ] && \
+                sb_log "charge_control: charging resumed (${1:-restore})"
+        else
+            sb_log "charge_control: WARNING resume write failed on $SB_CHARGE_NODE"
+        fi
+    fi
+    SB_CHARGE_STOPPED="0"
+    SB_CHARGE_STATE="off"
+    sb_charge_write_state
+}
+
+# Watcher entry point: enforce bypass/limit per config. Safe mode and
+# unsupported kernels always leave charging enabled.
+sb_charge_apply() {
+    if sb_safe_mode_active; then
+        [ "$SB_CHARGE_STOPPED" = "1" ] && sb_charge_restore "safe mode"
+        return 0
+    fi
+    if [ "$CFG_CHARGE_BYPASS" != "1" ] && [ "$CFG_CHARGE_LIMIT" = "100" ]; then
+        [ "$SB_CHARGE_STOPPED" = "1" ] && sb_charge_restore "feature off"
+        SB_CHARGE_STATE="off"
+        sb_charge_write_state
+        return 0
+    fi
+    if ! sb_charge_detect; then
+        SB_CHARGE_STATE="unsupported"
+        sb_charge_write_state
+        return 0
+    fi
+    _plugged=$(sb_plugged_in)
+    _cap=$(sb_battery_level)
+    _act=$(sb_charge_decide "$_plugged" "$CFG_CHARGE_BYPASS" \
+        "$CFG_CHARGE_LIMIT" "$_cap" "$SB_CHARGE_STOPPED")
+    case "$_act" in
+        stop)
+            if [ "$SB_CHARGE_STOPPED" != "1" ]; then
+                if _sb_charge_write stop; then
+                    SB_CHARGE_STOPPED="1"
+                    if [ "$CFG_CHARGE_BYPASS" = "1" ]; then
+                        sb_log "charge_control: BYPASS active - charging paused at ${_cap}% (node=$SB_CHARGE_NODE)"
+                    else
+                        sb_log "charge_control: charge limit ${CFG_CHARGE_LIMIT}% reached at ${_cap}% - charging paused"
+                    fi
+                else
+                    sb_log "charge_control: WARNING stop write failed on $SB_CHARGE_NODE"
+                fi
+            fi
+            ;;
+        resume)
+            if [ "$SB_CHARGE_STOPPED" = "1" ]; then
+                _why="limit hysteresis"
+                [ "$_plugged" != "1" ] && _why="unplugged"
+                [ "$_cap" -lt 20 ] && _why="battery below 20%"
+                sb_charge_restore "$_why"
+            fi
+            ;;
+        hold) ;;
+    esac
+    if [ "$SB_CHARGE_STOPPED" = "1" ]; then
+        [ "$CFG_CHARGE_BYPASS" = "1" ] && SB_CHARGE_STATE="bypass" || SB_CHARGE_STATE="limit"
+    elif [ "$_plugged" = "1" ]; then
+        SB_CHARGE_STATE="charging"
+    else
+        SB_CHARGE_STATE="off"
+    fi
+    sb_charge_write_state
 }

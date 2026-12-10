@@ -133,7 +133,7 @@
  "telegram_author": "Message Sifat on Telegram",
  "telegram_channel": "Warm Hub channel (updates)",
  "features_section": "Features",
- "features_body": "• Smart per-app boost — Performance only in apps you select\n• Always Performance mode with thermal + battery guards\n• Balanced & Battery Saver modes\n• Live FPS monitor + display refresh-rate info\n• Always peak refresh rate lock\n• Floating overlay: FPS / RAM / temperature / mode\n• Background apps list + force-stop\n• Alert when an app runs long in the background\n• ZRAM size selector with safe recommended size\n• Safe-mode watchdog — a bad boot can never loop\n• GitHub updates right in KernelSU/Magisk\n• 12 languages\n• Free forever — thermal protection is never disabled\n• Charging monitor + safe drain-reduction boost (18W hardware limit respected)\n• Per-app charging priority: keep / low / blocked while charging",
+ "features_body": "• Smart per-app boost — Performance only in apps you select\n• Always Performance mode with thermal + battery guards\n• Balanced & Battery Saver modes\n• Live FPS monitor + display refresh-rate info\n• Always peak refresh rate lock\n• Floating overlay: FPS / RAM / temperature / mode\n• Background apps list + force-stop\n• Alert when an app runs long in the background\n• ZRAM size selector with safe recommended size\n• Safe-mode watchdog — a bad boot can never loop\n• GitHub updates right in KernelSU/Magisk\n• 12 languages\n• Free forever — thermal protection is never disabled\n• Charging monitor + safe drain-reduction boost (18W hardware limit respected)\n• Per-app charging priority: keep / low / blocked while charging\n• Charging bypass + charge limit (kernel support permitting)",
  "charging_section": "Charging",
  "charge_boost": "Charging boost (drain reduction)",
  "charge_boost_desc": "While charging, caps CPU and cuts background drain so more charger power goes into the battery.",
@@ -155,5 +155,14 @@
  "charge_tier_low": "LOW",
  "charge_tier_block": "BLOCK",
  "charge_priority_pick": "Tap an app to cycle: Keep → Low → Block",
- "charge_priority_none": "No apps assigned yet — all apps keep running while charging."
+ "charge_priority_none": "No apps assigned yet — all apps keep running while charging.",
+ "charge_bypass": "Charging bypass",
+ "charge_bypass_desc": "While plugged in, stops charging so the battery is not cycled or heated during use. Charging resumes on unplug or below 20%.",
+ "charge_bypass_honest": "Honest note: true hardware bypass needs charging-chip support. This pauses charging while plugged in — on some phones the battery may slowly drain during use.",
+ "charge_limit": "Charge limit",
+ "charge_limit_desc": "Stop charging at this level; charging resumes 5% below it. 100% = no limit.",
+ "charge_state_bypass": "🔌 Bypass active — charging paused while plugged in",
+ "charge_state_limit": "🔌 Charge limit reached — charging paused",
+ "charge_unsupported": "Charging bypass/limit is not supported on this kernel (no charge-control node found).",
+ "charge_node": "Charge control: %s"
 }
