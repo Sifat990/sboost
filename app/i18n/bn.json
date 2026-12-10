@@ -133,7 +133,7 @@
  "telegram_author": "Telegram-এ Sifat-কে message করো",
  "telegram_channel": "Warm Hub channel (update)",
  "features_section": "Features",
- "features_body": "• Smart per-app boost — শুধু select করা app-এ Performance\n• Always Performance mode, thermal + battery guard সহ\n• Balanced ও Battery Saver mode\n• Live FPS monitor + display refresh-rate তথ্য\n• সবসময় peak refresh rate lock\n• Floating overlay: FPS / RAM / temperature / mode\n• Background apps list + force-stop\n• App অনেকক্ষণ background-এ চললে alert\n• নিরাপদ recommended সাইজসহ ZRAM selector\n• Safe-mode watchdog — খারাপ boot কখনো loop হবে না\n• KernelSU/Magisk-এই GitHub update\n• ১২টা ভাষা\n• চিরদিন free — thermal protection কখনো বন্ধ হয় না\n• Charging monitor + নিরাপদ drain-কমানো boost (18W hardware সীমা মানা হয়)",
+ "features_body": "• Smart per-app boost — শুধু select করা app-এ Performance\n• Always Performance mode, thermal + battery guard সহ\n• Balanced ও Battery Saver mode\n• Live FPS monitor + display refresh-rate তথ্য\n• সবসময় peak refresh rate lock\n• Floating overlay: FPS / RAM / temperature / mode\n• Background apps list + force-stop\n• App অনেকক্ষণ background-এ চললে alert\n• নিরাপদ recommended সাইজসহ ZRAM selector\n• Safe-mode watchdog — খারাপ boot কখনো loop হবে না\n• KernelSU/Magisk-এই GitHub update\n• ১২টা ভাষা\n• চিরদিন free — thermal protection কখনো বন্ধ হয় না\n• Charging monitor + নিরাপদ drain-কমানো boost (18W hardware সীমা মানা হয়)\n• App অনুযায়ী charging priority: keep / low / blocked",
  "charging_section": "Charging",
  "charge_boost": "Charging boost (drain কমানো)",
  "charge_boost_desc": "Charge হওয়ার সময় CPU cap করে background drain কমায়, যাতে charger-এর বেশি power ব্যাটারিতে যায়।",
@@ -147,5 +147,13 @@
  "charge_current_voltage": "%s mA · %s V",
  "charge_time_full": "Full হতে ~%s",
  "charge_type": "Charger: %s",
- "guard_charging": "🔌 Charging boost — charge-এর সময় background drain কমানো হচ্ছে"
+ "guard_charging": "🔌 Charging boost — charge-এর সময় background drain কমানো হচ্ছে",
+ "charge_priority": "App অনুযায়ী charging priority",
+ "charge_priority_desc": "Charge হওয়ার সময়: Keep running = ছোঁয়া হবে না, Low priority = ধীর করা হবে, Blocked = force-stop করে unplug পর্যন্ত বন্ধ রাখা হবে।",
+ "charge_priority_warn": "সাবধান: alarm, clock, phone বা messaging app block করলে alarm, call, message মিস হতে পারে। Foreground ও system app কখনো block হয় না।",
+ "charge_tier_keep": "KEEP",
+ "charge_tier_low": "LOW",
+ "charge_tier_block": "BLOCK",
+ "charge_priority_pick": "App-এ tap করলেই বদলাবে: Keep → Low → Block",
+ "charge_priority_none": "এখনো কোনো app assign করা হয়নি — charge-এর সময় সব app চলবে।"
 }

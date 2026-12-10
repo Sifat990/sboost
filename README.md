@@ -18,7 +18,7 @@ Plus fixed **Balanced** and **Battery Saver** modes.
 ## Install
 
 1. KernelSU (or Magisk) app → **Modules** → **Install from storage** →
-   pick `SBoostAI_Module_v0.1.4.zip`.
+   pick `SBoostAI_Module_v0.1.5.zip`.
 2. **Reboot.** The **SBoost AI companion app installs automatically**
    (it is bundled inside the module zip) — no separate APK install.
    Open it and grant **root** when asked.
@@ -53,7 +53,7 @@ right-to-left. Log output stays English (it is diagnostics). Translations
 are community-quality and not yet native-speaker reviewed — corrections
 are welcome.
 
-## Features (v0.1.4)
+## Features (v0.1.5)
 
 - **FPS monitor** — live foreground-app FPS on the dashboard and in the
   floating overlay (gfxinfo framestats; honest "—" when unavailable).
@@ -72,6 +72,12 @@ are welcome.
   speed is set by your charger and phone hardware (**18W max on
   Redmi A4 5G**) — no module can safely exceed it, and SBoost never
   touches charging current limits or thermal charging protection.
+- **Per-app charging priority** (opt-in, default OFF) — while charging,
+  each app you assign is **Keep running** (untouched, the default),
+  **Low priority** (reniced +10, restored on unplug) or **Blocked**
+  (force-stopped and kept stopped until unplugged, never auto-launched
+  after). Foreground and system apps are never blocked; blocking
+  alarm/clock/phone/messaging can make you miss things — the app warns.
 - **ZRAM size selector** — Stock / 2 / 3 / 4 / 6 GB with an auto
   **Recommended** size from your RAM (4GB → 3GB) and a warning above
   it. Applies after reboot, only when safe. ZRAM is compressed RAM,
@@ -158,6 +164,8 @@ peak_refresh=0|1       # default 1: lock display at peak Hz
 peak_refresh_hz=N      # max rate detected by the app
 bg_alert=0|1           # default 1: long-running background alert
 charge_boost=0|1       # opt-in: drain reduction while charging
+charge_priority=0|1    # opt-in master toggle, default 0
+chargeapp.<package.name>=keep|low|block  # per-app charging tier
 app.<package.name>=performance|balanced
 ```
 
@@ -176,7 +184,7 @@ normally.
 
 ## Honest limits
 
-- **v0.1.4 is not yet proven on-device.** Install, reboot, and watch
+- **v0.1.5 is not yet proven on-device.** Install, reboot, and watch
   the first minutes; check the log (app → Settings → View log). If it
   freezes, disable the module + reboot and report the log.
 - ZRAM resize (opt-in) depends on the kernel (algorithm list, swapoff

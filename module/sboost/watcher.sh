@@ -36,6 +36,7 @@ _last_fg=""
 _guard="none"
 _loops=0
 _boot_ok_marked=0
+_was_charging=0
 
 while true; do
     _loops=$(( _loops + 1 ))
@@ -120,6 +121,19 @@ while true; do
         sb_apply_profile "$_desired"
         _applied="$_desired"
         sb_write_state "$_desired" "$CFG_MASTER_MODE" "$_guard" "$_fg"
+    fi
+
+    # charging priority tiers: apply while charging (checked every
+    # ~30s so blocked apps stay stopped), restore on unplug
+    if [ $(( _loops % 10 )) -eq 0 ] && ! sb_safe_mode_active; then
+        _charging=$(sb_is_charging)
+        if [ "$_charging" = "1" ]; then
+            sb_apply_charge_tiers
+            _was_charging=1
+        elif [ "$_was_charging" = "1" ]; then
+            sb_restore_charge_tiers
+            _was_charging=0
+        fi
     fi
 
     # peak refresh-rate lock: re-apply about once a minute in case

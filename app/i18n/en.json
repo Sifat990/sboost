@@ -133,7 +133,7 @@
  "telegram_author": "Message Sifat on Telegram",
  "telegram_channel": "Warm Hub channel (updates)",
  "features_section": "Features",
- "features_body": "• Smart per-app boost — Performance only in apps you select\n• Always Performance mode with thermal + battery guards\n• Balanced & Battery Saver modes\n• Live FPS monitor + display refresh-rate info\n• Always peak refresh rate lock\n• Floating overlay: FPS / RAM / temperature / mode\n• Background apps list + force-stop\n• Alert when an app runs long in the background\n• ZRAM size selector with safe recommended size\n• Safe-mode watchdog — a bad boot can never loop\n• GitHub updates right in KernelSU/Magisk\n• 12 languages\n• Free forever — thermal protection is never disabled\n• Charging monitor + safe drain-reduction boost (18W hardware limit respected)",
+ "features_body": "• Smart per-app boost — Performance only in apps you select\n• Always Performance mode with thermal + battery guards\n• Balanced & Battery Saver modes\n• Live FPS monitor + display refresh-rate info\n• Always peak refresh rate lock\n• Floating overlay: FPS / RAM / temperature / mode\n• Background apps list + force-stop\n• Alert when an app runs long in the background\n• ZRAM size selector with safe recommended size\n• Safe-mode watchdog — a bad boot can never loop\n• GitHub updates right in KernelSU/Magisk\n• 12 languages\n• Free forever — thermal protection is never disabled\n• Charging monitor + safe drain-reduction boost (18W hardware limit respected)\n• Per-app charging priority: keep / low / blocked while charging",
  "charging_section": "Charging",
  "charge_boost": "Charging boost (drain reduction)",
  "charge_boost_desc": "While charging, caps CPU and cuts background drain so more charger power goes into the battery.",
@@ -147,5 +147,13 @@
  "charge_current_voltage": "%s mA · %s V",
  "charge_time_full": "Full in ~%s",
  "charge_type": "Charger: %s",
- "guard_charging": "🔌 Charging boost — background drain reduced while charging"
+ "guard_charging": "🔌 Charging boost — background drain reduced while charging",
+ "charge_priority": "Charging priority per app",
+ "charge_priority_desc": "While charging: Keep running = untouched, Low priority = slowed down, Blocked = force-stopped and kept stopped until unplugged.",
+ "charge_priority_warn": "Careful: blocking alarm, clock, phone or messaging apps can make you miss alarms, calls and messages. Foreground and system apps are never blocked.",
+ "charge_tier_keep": "KEEP",
+ "charge_tier_low": "LOW",
+ "charge_tier_block": "BLOCK",
+ "charge_priority_pick": "Tap an app to cycle: Keep → Low → Block",
+ "charge_priority_none": "No apps assigned yet — all apps keep running while charging."
 }

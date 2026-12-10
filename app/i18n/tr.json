@@ -133,7 +133,7 @@
  "telegram_author": "Telegram'da Sifat'a yaz",
  "telegram_channel": "Warm Hub kanalı (güncellemeler)",
  "features_section": "Özellikler",
- "features_body": "• Akıllı uygulama bazlı boost — Performance yalnızca seçtiğiniz uygulamalarda\n• Termal + pil korumalı Always Performance modu\n• Balanced ve Battery Saver modları\n• Canlı FPS izleyici + ekran yenileme hızı bilgisi\n• Her zaman en yüksek yenileme hızı kilidi\n• Yüzen overlay: FPS / RAM / sıcaklık / mod\n• Arka plan uygulama listesi + zorla durdurma\n• Uygulama uzun süre arka planda kalırsa uyarı\n• Güvenli önerilen boyutla ZRAM boyutu seçici\n• Güvenli mod bekçisi — kötü açılış asla döngüye girmez\n• KernelSU/Magisk içinde GitHub güncellemeleri\n• 12 dil\n• Sonsuza dek ücretsiz — termal koruma asla kapatılmaz\n• Şarj izleyici + güvenli drain azaltma boost (18W donanım sınırına uyulur)",
+ "features_body": "• Akıllı uygulama bazlı boost — Performance yalnızca seçtiğiniz uygulamalarda\n• Termal + pil korumalı Always Performance modu\n• Balanced ve Battery Saver modları\n• Canlı FPS izleyici + ekran yenileme hızı bilgisi\n• Her zaman en yüksek yenileme hızı kilidi\n• Yüzen overlay: FPS / RAM / sıcaklık / mod\n• Arka plan uygulama listesi + zorla durdurma\n• Uygulama uzun süre arka planda kalırsa uyarı\n• Güvenli önerilen boyutla ZRAM boyutu seçici\n• Güvenli mod bekçisi — kötü açılış asla döngüye girmez\n• KernelSU/Magisk içinde GitHub güncellemeleri\n• 12 dil\n• Sonsuza dek ücretsiz — termal koruma asla kapatılmaz\n• Şarj izleyici + güvenli drain azaltma boost (18W donanım sınırına uyulur)\n• Uygulama başına şarj önceliği: keep / low / blocked",
  "charging_section": "Şarj",
  "charge_boost": "Şarj boost (drain azaltma)",
  "charge_boost_desc": "Şarj olurken CPU'yu sınırlar ve arka plan drain'ini azaltır, böylece şarj cihazının gücü daha çok pile gider.",
@@ -147,5 +147,13 @@
  "charge_current_voltage": "%s mA · %s V",
  "charge_time_full": "~%s içinde dolu",
  "charge_type": "Şarj cihazı: %s",
- "guard_charging": "🔌 Şarj boost — şarj sırasında arka plan drain azaltıldı"
+ "guard_charging": "🔌 Şarj boost — şarj sırasında arka plan drain azaltıldı",
+ "charge_priority": "Uygulama başına şarj önceliği",
+ "charge_priority_desc": "Şarj olurken: Keep running = dokunulmaz, Low priority = yavaşlatılır, Blocked = zorla durdurulur ve fiş çekilene kadar kapalı kalır.",
+ "charge_priority_warn": "Dikkat: alarm, saat, telefon veya mesaj uygulamalarını engellemek alarm, arama ve mesaj kaçırmanıza yol açabilir. Ön plan ve sistem uygulamaları asla engellenmez.",
+ "charge_tier_keep": "KEEP",
+ "charge_tier_low": "LOW",
+ "charge_tier_block": "BLOCK",
+ "charge_priority_pick": "Değiştirmek için uygulamaya dokunun: Keep → Low → Block",
+ "charge_priority_none": "Henüz uygulama atanmadı — şarjda hepsi çalışır."
 }

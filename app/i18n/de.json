@@ -133,7 +133,7 @@
  "telegram_author": "Sifat auf Telegram schreiben",
  "telegram_channel": "Warm Hub Kanal (Updates)",
  "features_section": "Funktionen",
- "features_body": "• Smarter Boost pro App — Performance nur in gewählten Apps\n• Always Performance Modus mit Thermal- + Akku-Schutz\n• Balanced & Battery Saver Modi\n• Live-FPS-Monitor + Display-Bildwiederholrate\n• Sperre immer auf maximaler Bildwiederholrate\n• Schwebendes Overlay: FPS / RAM / Temperatur / Modus\n• Hintergrund-App-Liste + Beenden erzwingen\n• Warnung, wenn eine App lange im Hintergrund läuft\n• ZRAM-Größenwahl mit sicherer Empfehlung\n• Safe-Mode-Wächter — ein schlechter Boot loopt nie\n• GitHub-Updates direkt in KernelSU/Magisk\n• 12 Sprachen\n• Für immer kostenlos — Thermal-Schutz wird nie deaktiviert\n• Lade-Monitor + sicherer Verbrauchs-Boost (18W Hardware-Grenze respektiert)",
+ "features_body": "• Smarter Boost pro App — Performance nur in gewählten Apps\n• Always Performance Modus mit Thermal- + Akku-Schutz\n• Balanced & Battery Saver Modi\n• Live-FPS-Monitor + Display-Bildwiederholrate\n• Sperre immer auf maximaler Bildwiederholrate\n• Schwebendes Overlay: FPS / RAM / Temperatur / Modus\n• Hintergrund-App-Liste + Beenden erzwingen\n• Warnung, wenn eine App lange im Hintergrund läuft\n• ZRAM-Größenwahl mit sicherer Empfehlung\n• Safe-Mode-Wächter — ein schlechter Boot loopt nie\n• GitHub-Updates direkt in KernelSU/Magisk\n• 12 Sprachen\n• Für immer kostenlos — Thermal-Schutz wird nie deaktiviert\n• Lade-Monitor + sicherer Verbrauchs-Boost (18W Hardware-Grenze respektiert)\n• Lade-Priorität pro App: keep / low / blocked",
  "charging_section": "Laden",
  "charge_boost": "Lade-Boost (weniger Verbrauch)",
  "charge_boost_desc": "Beim Laden begrenzt es die CPU und senkt den Hintergrundverbrauch, damit mehr Ladeleistung in den Akku geht.",
@@ -147,5 +147,13 @@
  "charge_current_voltage": "%s mA · %s V",
  "charge_time_full": "Voll in ~%s",
  "charge_type": "Ladegerät: %s",
- "guard_charging": "🔌 Lade-Boost — Hintergrundverbrauch beim Laden gesenkt"
+ "guard_charging": "🔌 Lade-Boost — Hintergrundverbrauch beim Laden gesenkt",
+ "charge_priority": "Lade-Priorität pro App",
+ "charge_priority_desc": "Beim Laden: Keep running = unberührt, Low priority = verlangsamt, Blocked = Beenden erzwungen bis zum Ausstecken.",
+ "charge_priority_warn": "Vorsicht: Wecker, Uhr, Telefon oder Nachrichten zu blockieren kann Alarme, Anrufe und Nachrichten verpassen lassen. Vordergrund- und System-Apps werden nie blockiert.",
+ "charge_tier_keep": "KEEP",
+ "charge_tier_low": "LOW",
+ "charge_tier_block": "BLOCK",
+ "charge_priority_pick": "App antippen zum Wechseln: Keep → Low → Block",
+ "charge_priority_none": "Noch keine Apps zugewiesen — beim Laden laufen alle."
 }

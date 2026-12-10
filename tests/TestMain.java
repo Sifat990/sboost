@@ -88,6 +88,13 @@ public class TestMain {
         eq(def.peakRefresh,true,"cfg peak default on"); eq(def.bgAlert,true,"cfg alert default on");
         eq(def.chargeBoost,false,"cfg charge boost default off"); eq(def.zramSizeGb,0,"cfg zram default stock");
 
+        SBoostConfig cp=SBoostConfig.parse("charge_priority=1\nchargeapp.com.example.app=block\nchargeapp.ai.antigem=low\nchargeapp.bad pkg=block\nchargeapp.com.x.y=weird\n");
+        eq(cp.chargePriority,true,"cfg charge priority on");
+        eq(cp.chargeApps.get("com.example.app"),"block","cfg chargeapp block");
+        eq(cp.chargeApps.get("ai.antigem"),"low","cfg chargeapp low");
+        eq(cp.chargeApps.size(),2,"cfg chargeapp invalid rejected");
+        eq(SBoostConfig.parse(cp.serialize()).chargeApps.get("com.example.app"),"block","cfg chargeapp roundtrip");
+        eq(new SBoostConfig().chargePriority,false,"cfg charge priority default off");
         System.out.println("TESTS: "+pass+" pass, "+fail+" fail");
         if(fail>0) System.exit(1);
     }

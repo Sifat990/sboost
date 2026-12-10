@@ -20,6 +20,8 @@ import java.util.regex.Pattern;
  *   peak_refresh_hz=N (max rate detected by the app, watcher re-applies)
  *   bg_alert=0|1      (v0.1.4, default ON: long-running bg app alert)
  *   charge_boost=0|1  (v0.1.4, opt-in: drain reduction while charging)
+ *   charge_priority=0|1 (v0.1.5, opt-in master toggle, default off)
+ *   chargeapp.<package.name>=keep|low|block (per-app charging tier)
  *   app.<package.name>=performance|balanced
  */
 public final class SBoostConfig {
@@ -44,6 +46,9 @@ public final class SBoostConfig {
     public int peakRefreshHz = 0;
     public boolean bgAlert = true;
     public boolean chargeBoost = false;
+    public boolean chargePriority = false;
+    /** package -> keep|low|block while charging */
+    public final LinkedHashMap<String, String> chargeApps = new LinkedHashMap<>();
     /** package -> profile (performance|balanced), insertion ordered */
     public final LinkedHashMap<String, String> apps = new LinkedHashMap<>();
 
@@ -107,8 +112,18 @@ public final class SBoostConfig {
                 case "charge_boost":
                     c.chargeBoost = "1".equals(v);
                     break;
+                case "charge_priority":
+                    c.chargePriority = "1".equals(v);
+                    break;
                 default:
-                    if (k.startsWith("app.")) {
+                    if (k.startsWith("chargeapp.")) {
+                        String pkg = k.substring(10);
+                        if (isValidPackage(pkg)
+                                && (v.equals("keep") || v.equals("low")
+                                    || v.equals("block"))) {
+                            c.chargeApps.put(pkg, v);
+                        }
+                    } else if (k.startsWith("app.")) {
                         String pkg = k.substring(4);
                         if (isValidPackage(pkg)
                                 && (v.equals("performance") || v.equals("balanced"))) {
@@ -135,6 +150,13 @@ public final class SBoostConfig {
         sb.append("peak_refresh_hz=").append(peakRefreshHz).append('\n');
         sb.append("bg_alert=").append(bgAlert ? '1' : '0').append('\n');
         sb.append("charge_boost=").append(chargeBoost ? '1' : '0').append('\n');
+        sb.append("charge_priority=").append(chargePriority ? '1' : '0').append('\n');
+        for (Map.Entry<String, String> e : chargeApps.entrySet()) {
+            if (isValidPackage(e.getKey())) {
+                sb.append("chargeapp.").append(e.getKey()).append('=')
+                        .append(e.getValue()).append('\n');
+            }
+        }
         for (Map.Entry<String, String> e : apps.entrySet()) {
             if (isValidPackage(e.getKey())) {
                 sb.append("app.").append(e.getKey()).append('=')

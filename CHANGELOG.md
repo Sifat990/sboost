@@ -1,5 +1,17 @@
 # SBoost AI Changelog
 
+## v0.1.5 (2026-12-10) — per-app charging priority
+- **Charging priority** (Dashboard → Charging, opt-in master toggle,
+  default OFF): assign each user app a tier while charging —
+  **Keep running** (default, untouched), **Low priority** (renice +10
+  while charging, restored on unplug), **Blocked** (force-stopped when
+  charging and kept stopped until unplugged; allowed to run again
+  after, never auto-launched). Foreground/system/SBoost apps are never
+  blocked; UI warns about alarm/clock/phone/messaging. Works together
+  with the charging-boost drain reduction. Config: `charge_priority`
+  + `chargeapp.<pkg>=keep|low|block`. App 0.1.5 (versionCode 6).
+  **Not yet device-tested.**
+
 ## v0.1.4 (2026-12-10) — FPS, display, background, charging, ZRAM selector
 - **FPS monitor**: live foreground-app FPS on the dashboard and in the
   floating overlay (gfxinfo framestats, SurfaceFlinger fallback, honest

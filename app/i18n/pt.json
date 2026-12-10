@@ -133,7 +133,7 @@
  "telegram_author": "Falar com Sifat no Telegram",
  "telegram_channel": "Canal Warm Hub (novidades)",
  "features_section": "Recursos",
- "features_body": "• Boost inteligente por app: Performance só nos apps que você escolher\n• Modo Always Performance com proteção térmica e de bateria\n• Modos Balanced e Battery Saver\n• Monitor de FPS ao vivo + info da taxa da tela\n• Trava sempre na taxa de atualização máxima\n• Overlay flutuante: FPS / RAM / temperatura / modo\n• Lista de apps em segundo plano + forçar parada\n• Alerta se um app ficar muito tempo em segundo plano\n• Seletor de tamanho ZRAM com tamanho recomendado seguro\n• Vigilância de modo seguro: um boot ruim nunca entra em loop\n• Atualizações do GitHub no KernelSU/Magisk\n• 12 idiomas\n• Grátis para sempre: a proteção térmica nunca é desligada\n• Monitor de carga + boost seguro de menos consumo (limite de 18W respeitado)",
+ "features_body": "• Boost inteligente por app: Performance só nos apps que você escolher\n• Modo Always Performance com proteção térmica e de bateria\n• Modos Balanced e Battery Saver\n• Monitor de FPS ao vivo + info da taxa da tela\n• Trava sempre na taxa de atualização máxima\n• Overlay flutuante: FPS / RAM / temperatura / modo\n• Lista de apps em segundo plano + forçar parada\n• Alerta se um app ficar muito tempo em segundo plano\n• Seletor de tamanho ZRAM com tamanho recomendado seguro\n• Vigilância de modo seguro: um boot ruim nunca entra em loop\n• Atualizações do GitHub no KernelSU/Magisk\n• 12 idiomas\n• Grátis para sempre: a proteção térmica nunca é desligada\n• Monitor de carga + boost seguro de menos consumo (limite de 18W respeitado)\n• Prioridade de carga por app: keep / low / blocked",
  "charging_section": "Carregamento",
  "charge_boost": "Boost de carga (menos consumo)",
  "charge_boost_desc": "Ao carregar, limita a CPU e reduz o consumo em segundo plano para mais energia do carregador ir para a bateria.",
@@ -147,5 +147,13 @@
  "charge_current_voltage": "%s mA · %s V",
  "charge_time_full": "Cheia em ~%s",
  "charge_type": "Carregador: %s",
- "guard_charging": "🔌 Boost de carga: menos consumo em segundo plano ao carregar"
+ "guard_charging": "🔌 Boost de carga: menos consumo em segundo plano ao carregar",
+ "charge_priority": "Prioridade de carga por app",
+ "charge_priority_desc": "Ao carregar: Keep running = intacto, Low priority = desacelerado, Blocked = parada forçada até desplugar.",
+ "charge_priority_warn": "Cuidado: bloquear alarme, relógio, telefone ou mensagens pode fazer você perder alarmes, chamadas e mensagens. Apps em primeiro plano e do sistema nunca são bloqueados.",
+ "charge_tier_keep": "KEEP",
+ "charge_tier_low": "LOW",
+ "charge_tier_block": "BLOCK",
+ "charge_priority_pick": "Toque num app para alternar: Keep → Low → Block",
+ "charge_priority_none": "Nenhum app atribuído ainda — todos rodam ao carregar."
 }

@@ -5,7 +5,7 @@
 #  - thermal protection is NEVER touched or disabled
 #  - performance governor is NEVER locked; schedutil stays in charge
 
-SBOOST_VERSION="v0.1.4"
+SBOOST_VERSION="v0.1.5"
 SBOOST_DATA="${SBOOST_DATA_OVERRIDE:-/data/adb/sboost}"
 SBOOST_CONFIG="$SBOOST_DATA/config.conf"
 SBOOST_STATE="$SBOOST_DATA/state.conf"
@@ -41,6 +41,8 @@ sb_log() {
 #   peak_refresh_hz=N      (max rate detected by app; watcher re-applies)
 #   bg_alert=0|1           (v0.1.4, app-side background alert)
 #   charge_boost=0|1       (v0.1.4, opt-in drain reduction while charging)
+#   charge_priority=0|1    (v0.1.5, opt-in master toggle, default 0)
+#   chargeapp.<pkg>=keep|low|block (per-app charging tier)
 #   app.<package.name>=performance|balanced
 CFG_MASTER_MODE="smart"
 CFG_BASE_MODE="balanced"
@@ -53,6 +55,7 @@ CFG_PEAK_REFRESH="1"
 CFG_PEAK_REFRESH_HZ="0"
 CFG_BG_ALERT="1"
 CFG_CHARGE_BOOST="0"
+CFG_CHARGE_PRIORITY="0"
 
 sb_load_config() {
     CFG_MASTER_MODE="smart"
@@ -66,6 +69,7 @@ sb_load_config() {
     CFG_PEAK_REFRESH_HZ="0"
     CFG_BG_ALERT="1"
     CFG_CHARGE_BOOST="0"
+    CFG_CHARGE_PRIORITY="0"
     [ -f "$SBOOST_CONFIG" ] || return 0
     while IFS='=' read -r _k _v; do
         case "$_k" in
@@ -97,6 +101,8 @@ sb_load_config() {
                 case "$_v" in 0|1) CFG_BG_ALERT="$_v" ;; esac ;;
             charge_boost)
                 case "$_v" in 0|1) CFG_CHARGE_BOOST="$_v" ;; esac ;;
+            charge_priority)
+                case "$_v" in 0|1) CFG_CHARGE_PRIORITY="$_v" ;; esac ;;
         esac
     done < "$SBOOST_CONFIG"
 }
@@ -126,6 +132,7 @@ peak_refresh=1
 peak_refresh_hz=0
 bg_alert=1
 charge_boost=0
+charge_priority=0
 app.ai.antigem=performance
 EOF
         chmod 644 "$SBOOST_CONFIG" 2>/dev/null
@@ -410,4 +417,60 @@ sb_apply_peak_refresh() {
 sb_is_charging() {
     _s=$(cat /sys/class/power_supply/battery/status 2>/dev/null)
     [ "$_s" = "Charging" ] && echo 1 || echo 0
+}
+
+# ------------------------------------------------- charging priority
+# Per-app tiers while charging (v0.1.5, opt-in master toggle):
+#   keep  = untouched (default for unassigned apps)
+#   low   = renice +10 while charging, restored on unplug
+#   block = force-stopped while charging (kept stopped), allowed to
+#           run again after unplug (never auto-launched)
+# Never touches: foreground app, SBoost itself, system packages
+# (only user-assigned packages from the app UI are ever listed).
+sb_pkg_pids() {
+    case "$1" in *[!a-zA-Z0-9_.]*) return 0 ;; esac
+    for _d in /proc/[0-9]*; do
+        _c=$(tr '\0' ' ' < "$_d/cmdline" 2>/dev/null | cut -d' ' -f1 | cut -d: -f1)
+        [ "$_c" = "$1" ] && echo "${_d#/proc/}"
+    done
+}
+
+sb_apply_charge_tiers() {
+    [ "$CFG_CHARGE_PRIORITY" = "1" ] || return 0
+    [ -f "$SBOOST_CONFIG" ] || return 0
+    sb_foreground_pkg >/dev/null
+    _fg="$SB_FG_RESULT"
+    grep '^chargeapp\.' "$SBOOST_CONFIG" 2>/dev/null | while IFS='=' read -r _k _tier; do
+        _pkg="${_k#chargeapp.}"
+        case "$_pkg" in *[!a-zA-Z0-9_.]*|com.sifat.sboost) continue ;; esac
+        [ "$_pkg" = "$_fg" ] && continue
+        case "$_tier" in
+            low)
+                for _pid in $(sb_pkg_pids "$_pkg"); do
+                    renice 10 "$_pid" >/dev/null 2>&1
+                done
+                ;;
+            block)
+                if [ -n "$(sb_pkg_pids "$_pkg")" ]; then
+                    am force-stop "$_pkg" >/dev/null 2>&1
+                    sb_log "charge_priority: blocked $_pkg while charging"
+                fi
+                ;;
+        esac
+    done
+}
+
+sb_restore_charge_tiers() {
+    [ -f "$SBOOST_CONFIG" ] || return 0
+    grep '^chargeapp\.' "$SBOOST_CONFIG" 2>/dev/null | while IFS='=' read -r _k _tier; do
+        _pkg="${_k#chargeapp.}"
+        case "$_pkg" in *[!a-zA-Z0-9_.]*|com.sifat.sboost) continue ;; esac
+        if [ "$_tier" = "low" ]; then
+            for _pid in $(sb_pkg_pids "$_pkg"); do
+                renice 0 "$_pid" >/dev/null 2>&1
+            done
+        fi
+        # block tier: simply allowed to run again, never auto-launched
+    done
+    sb_log "charge_priority: charger disconnected, tiers restored"
 }

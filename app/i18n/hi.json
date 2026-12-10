@@ -133,7 +133,7 @@
  "telegram_author": "Telegram पर Sifat को message करें",
  "telegram_channel": "Warm Hub channel (updates)",
  "features_section": "Features",
- "features_body": "• Smart per-app boost — सिर्फ़ चुने हुए apps में Performance\n• Always Performance mode, thermal + battery guard के साथ\n• Balanced और Battery Saver modes\n• Live FPS monitor + display refresh-rate जानकारी\n• हमेशा peak refresh rate lock\n• Floating overlay: FPS / RAM / temperature / mode\n• Background apps list + force-stop\n• App लंबे समय background में चले तो alert\n• सुरक्षित recommended आकार के साथ ZRAM selector\n• Safe-mode watchdog — खराब boot कभी loop नहीं होगा\n• KernelSU/Magisk में ही GitHub updates\n• 12 भाषाएँ\n• हमेशा free — thermal protection कभी बंद नहीं होता\n• Charging monitor + सुरक्षित drain-कम boost (18W hardware सीमा का सम्मान)",
+ "features_body": "• Smart per-app boost — सिर्फ़ चुने हुए apps में Performance\n• Always Performance mode, thermal + battery guard के साथ\n• Balanced और Battery Saver modes\n• Live FPS monitor + display refresh-rate जानकारी\n• हमेशा peak refresh rate lock\n• Floating overlay: FPS / RAM / temperature / mode\n• Background apps list + force-stop\n• App लंबे समय background में चले तो alert\n• सुरक्षित recommended आकार के साथ ZRAM selector\n• Safe-mode watchdog — खराब boot कभी loop नहीं होगा\n• KernelSU/Magisk में ही GitHub updates\n• 12 भाषाएँ\n• हमेशा free — thermal protection कभी बंद नहीं होता\n• Charging monitor + सुरक्षित drain-कम boost (18W hardware सीमा का सम्मान)\n• App के अनुसार charging priority: keep / low / blocked",
  "charging_section": "Charging",
  "charge_boost": "Charging boost (drain कम करना)",
  "charge_boost_desc": "Charging के समय CPU cap करके background drain कम करता है, ताकि charger की ज़्यादा power battery में जाए।",
@@ -147,5 +147,13 @@
  "charge_current_voltage": "%s mA · %s V",
  "charge_time_full": "Full होने में ~%s",
  "charge_type": "Charger: %s",
- "guard_charging": "🔌 Charging boost — charging के समय background drain कम"
+ "guard_charging": "🔌 Charging boost — charging के समय background drain कम",
+ "charge_priority": "App के अनुसार charging priority",
+ "charge_priority_desc": "Charging के समय: Keep running = बिना छेड़छाड़, Low priority = धीमा, Blocked = force-stop और unplug तक बंद।",
+ "charge_priority_warn": "सावधान: alarm, clock, phone या messaging apps block करने से alarm, call, message छूट सकते हैं। Foreground और system apps कभी block नहीं होते।",
+ "charge_tier_keep": "KEEP",
+ "charge_tier_low": "LOW",
+ "charge_tier_block": "BLOCK",
+ "charge_priority_pick": "App पर tap करें: Keep → Low → Block",
+ "charge_priority_none": "अभी कोई app assign नहीं — charging में सभी apps चलेंगे।"
 }

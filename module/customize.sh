@@ -4,7 +4,7 @@
 
 ui_print " "
 ui_print "  ===================================="
-ui_print "        S B o o s t   A I   v0.1.4"
+ui_print "        S B o o s t   A I   v0.1.5"
 ui_print "     Smart performance for 4GB RAM"
 ui_print "  ===================================="
 ui_print " "
@@ -39,6 +39,7 @@ peak_refresh=1
 peak_refresh_hz=0
 bg_alert=1
 charge_boost=0
+charge_priority=0
 app.ai.antigem=performance
 EOF
     ui_print "  Default config created (AntiGem pre-selected)."
@@ -52,6 +53,7 @@ else
     grep -q '^peak_refresh_hz=' /data/adb/sboost/config.conf || echo "peak_refresh_hz=0" >> /data/adb/sboost/config.conf
     grep -q '^bg_alert=' /data/adb/sboost/config.conf || echo "bg_alert=1" >> /data/adb/sboost/config.conf
     grep -q '^charge_boost=' /data/adb/sboost/config.conf || echo "charge_boost=0" >> /data/adb/sboost/config.conf
+    grep -q '^charge_priority=' /data/adb/sboost/config.conf || echo "charge_priority=0" >> /data/adb/sboost/config.conf
 fi
 # fresh boot-stability flags for the new version (safe_mode is kept)
 rm -f /data/adb/sboost/boot_pending /data/adb/sboost/boot_ok

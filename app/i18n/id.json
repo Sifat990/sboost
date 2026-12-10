@@ -133,7 +133,7 @@
  "telegram_author": "Chat Sifat di Telegram",
  "telegram_channel": "Channel Warm Hub (update)",
  "features_section": "Fitur",
- "features_body": "• Boost pintar per app — Performance hanya di app pilihan Anda\n• Mode Always Performance dengan penjaga termal + baterai\n• Mode Balanced & Battery Saver\n• Monitor FPS langsung + info refresh rate layar\n• Kunci selalu di refresh rate puncak\n• Overlay melayang: FPS / RAM / suhu / mode\n• Daftar app latar + paksa berhenti\n• Peringatan jika app lama di latar\n• Pemilih ukuran ZRAM dengan rekomendasi aman\n• Penjaga safe-mode — boot buruk tidak akan loop\n• Update GitHub langsung di KernelSU/Magisk\n• 12 bahasa\n• Gratis selamanya — perlindungan termal tidak pernah dimatikan\n• Monitor pengisian + boost aman kurangi drain (batas hardware 18W dihormati)",
+ "features_body": "• Boost pintar per app — Performance hanya di app pilihan Anda\n• Mode Always Performance dengan penjaga termal + baterai\n• Mode Balanced & Battery Saver\n• Monitor FPS langsung + info refresh rate layar\n• Kunci selalu di refresh rate puncak\n• Overlay melayang: FPS / RAM / suhu / mode\n• Daftar app latar + paksa berhenti\n• Peringatan jika app lama di latar\n• Pemilih ukuran ZRAM dengan rekomendasi aman\n• Penjaga safe-mode — boot buruk tidak akan loop\n• Update GitHub langsung di KernelSU/Magisk\n• 12 bahasa\n• Gratis selamanya — perlindungan termal tidak pernah dimatikan\n• Monitor pengisian + boost aman kurangi drain (batas hardware 18W dihormati)\n• Prioritas pengisian per app: keep / low / blocked",
  "charging_section": "Pengisian",
  "charge_boost": "Boost pengisian (kurangi drain)",
  "charge_boost_desc": "Saat mengisi, membatasi CPU dan mengurangi drain latar agar lebih banyak daya charger masuk ke baterai.",
@@ -147,5 +147,13 @@
  "charge_current_voltage": "%s mA · %s V",
  "charge_time_full": "Penuh dalam ~%s",
  "charge_type": "Charger: %s",
- "guard_charging": "🔌 Boost pengisian — drain latar dikurangi saat mengisi"
+ "guard_charging": "🔌 Boost pengisian — drain latar dikurangi saat mengisi",
+ "charge_priority": "Prioritas pengisian per app",
+ "charge_priority_desc": "Saat mengisi: Keep running = tidak disentuh, Low priority = diperlambat, Blocked = paksa berhenti sampai dicabut.",
+ "charge_priority_warn": "Hati-hati: memblokir alarm, jam, telepon, atau pesan bisa membuat Anda melewatkan alarm, panggilan, dan pesan. App foreground dan sistem tidak pernah diblokir.",
+ "charge_tier_keep": "KEEP",
+ "charge_tier_low": "LOW",
+ "charge_tier_block": "BLOCK",
+ "charge_priority_pick": "Ketuk app untuk berganti: Keep → Low → Block",
+ "charge_priority_none": "Belum ada app ditetapkan — semua app berjalan saat mengisi."
 }

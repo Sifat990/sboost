@@ -520,6 +520,28 @@ public class MainActivity extends Activity {
                         saveConfigAsync(s("save_failed"));
                     }
                 }));
+        chg.addView(guardRow(s("charge_priority"),
+                s("charge_priority_desc"), config.chargePriority,
+                new CompoundButton.OnCheckedChangeListener() {
+                    @Override public void onCheckedChanged(CompoundButton b, boolean v) {
+                        if (suppressListeners) return;
+                        config.chargePriority = v;
+                        saveConfigAsync(s("save_failed"));
+                    }
+                }));
+        TextView cpWarn = text("⚠ " + s("charge_priority_warn"), 12, ACCENT, false);
+        chg.addView(cpWarn);
+        int assigned = 0;
+        for (String tier : config.chargeApps.values()) {
+            if (!"keep".equals(tier)) assigned++;
+        }
+        chg.addView(text(assigned == 0 ? s("charge_priority_none")
+                : s("charge_priority") + ": " + assigned, 12, MUTED, false));
+        Button cpPick = actionButton(s("charge_priority_pick"));
+        cpPick.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { showChargePriorityPicker(); }
+        });
+        chg.addView(cpPick);
         TextView chgHonest = text(s("charging_honest"), 12, MUTED, false);
         chgHonest.setPadding(0, dp(8), 0, 0);
         chg.addView(chgHonest);
@@ -1574,6 +1596,90 @@ public class MainActivity extends Activity {
             }
         } else {
             stopService(svc);
+        }
+    }
+
+    private void showChargePriorityPicker() {
+        bg.execute(new Runnable() {
+            @Override public void run() {
+                final List<AppEntry> apps = loadInstalledApps();
+                ui.post(new Runnable() {
+                    @Override public void run() {
+                        ScrollView sv = new ScrollView(MainActivity.this);
+                        LinearLayout list = new LinearLayout(MainActivity.this);
+                        list.setOrientation(LinearLayout.VERTICAL);
+                        list.setPadding(dp(8), dp(8), dp(8), dp(8));
+                        list.addView(text(s("charge_priority_warn"),
+                                12, ACCENT, false));
+                        for (final AppEntry e : apps) {
+                            LinearLayout row = new LinearLayout(
+                                    MainActivity.this);
+                            row.setOrientation(LinearLayout.HORIZONTAL);
+                            row.setGravity(Gravity.CENTER_VERTICAL);
+                            row.setPadding(dp(6), dp(10), dp(6), dp(10));
+                            ImageView icon = new ImageView(MainActivity.this);
+                            if (e.icon != null) icon.setImageDrawable(e.icon);
+                            row.addView(icon, new LinearLayout.LayoutParams(
+                                    dp(36), dp(36)));
+                            TextView label = text(e.label, 14, TEXT, false);
+                            label.setPadding(dp(10), 0, dp(8), 0);
+                            row.addView(label, new LinearLayout.LayoutParams(
+                                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+                            final TextView tierView = text("", 12, ACCENT, true);
+                            row.addView(tierView);
+                            paintTier(tierView, config.chargeApps.get(e.pkg));
+                            row.setOnClickListener(new View.OnClickListener() {
+                                @Override public void onClick(View v) {
+                                    String cur = config.chargeApps.get(e.pkg);
+                                    String next;
+                                    if (cur == null || "keep".equals(cur)) {
+                                        next = "low";
+                                    } else if ("low".equals(cur)) {
+                                        next = "block";
+                                    } else {
+                                        next = "keep";
+                                    }
+                                    if ("keep".equals(next)) {
+                                        config.chargeApps.remove(e.pkg);
+                                    } else {
+                                        config.chargeApps.put(e.pkg, next);
+                                    }
+                                    paintTier(tierView, next);
+                                    saveConfigAsync(s("save_failed"));
+                                }
+                            });
+                            list.addView(row);
+                        }
+                        sv.addView(list);
+                        new AlertDialog.Builder(MainActivity.this)
+                                .setTitle(s("charge_priority"))
+                                .setView(sv)
+                                .setPositiveButton(s("close"), null)
+                                .setOnDismissListener(
+                                        new android.content.DialogInterface
+                                                .OnDismissListener() {
+                                            @Override public void onDismiss(
+                                                    android.content.DialogInterface d) {
+                                                if (currentTab == 0) showTab(0);
+                                            }
+                                        })
+                                .show();
+                    }
+                });
+            }
+        });
+    }
+
+    private void paintTier(TextView v, String tier) {
+        if ("low".equals(tier)) {
+            v.setText(s("charge_tier_low"));
+            v.setTextColor(GOLD);
+        } else if ("block".equals(tier)) {
+            v.setText(s("charge_tier_block"));
+            v.setTextColor(RED);
+        } else {
+            v.setText(s("charge_tier_keep"));
+            v.setTextColor(MUTED);
         }
     }
 }
