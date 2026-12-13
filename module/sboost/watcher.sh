@@ -29,7 +29,7 @@ echo $$ > "$SBOOST_PID" 2>/dev/null
 sb_log "watcher: started (pid $$, $SBOOST_VERSION)"
 
 # on exit, charging must be handed back enabled (bypass/limit safety)
-trap 'sb_game_exit "watcher exit"; sb_charge_restore "watcher exit"; sb_log "watcher: stopped"; rm -f "$SBOOST_PID" 2>/dev/null; exit 0' TERM INT
+trap 'sb_cpu_restore_stock; sb_game_exit "watcher exit"; sb_charge_restore "watcher exit"; sb_log "watcher: stopped"; rm -f "$SBOOST_PID" 2>/dev/null; exit 0' TERM INT
 
 _applied=""
 _cfg_mtime=""
@@ -60,6 +60,7 @@ while true; do
         # config changed: enforce bypass/limit immediately (toggle
         # off must resume charging without waiting for the cycle)
         sb_charge_apply
+        sb_cpu_apply
     fi
 
     _desired=""
@@ -154,6 +155,7 @@ while true; do
     if [ "$_desired" != "$_applied" ] || [ "$_game_action" = "enter" ] || [ "$_game_action" = "exit" ]; then
         sb_log "watcher: mode=$CFG_MASTER_MODE fg=${_fg:-none} guard=$_guard -> $_desired"
         sb_apply_profile "$_desired"
+        sb_cpu_apply
         _applied="$_desired"
         _state_fg="$_fg"
         sb_write_state "$_desired" "$CFG_MASTER_MODE" "$_guard" "$_fg" "$SB_GAME_ACTIVE" "$SB_GAME_PKG"
@@ -200,6 +202,11 @@ _state_fg="__init__"
             _last_ram_boost="$_now"
             sb_ram_boost auto >/dev/null
         fi
+    fi
+
+    # CPU control: re-apply + thermal guard about every 15s
+    if [ $(( _loops % 5 )) -eq 0 ]; then
+        sb_cpu_apply
     fi
 
     # peak refresh-rate lock: re-apply about once a minute in case

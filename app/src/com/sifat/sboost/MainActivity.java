@@ -868,6 +868,8 @@ public class MainActivity extends Activity {
                 }));
         content.addView(disp);
 
+        buildCpuCard();
+
         // prominent overlay toggle (also in Settings)
         LinearLayout ovCard = card();
         ovCard.addView(guardRow(s("overlay_title"), s("overlay_desc"),
@@ -2795,6 +2797,194 @@ public class MainActivity extends Activity {
                                    : s("ram_boost_failed"),
                                 Toast.LENGTH_LONG).show();
                         refreshStatus(false);
+                    }
+                });
+            }
+        });
+    }
+
+
+    // ------------------------------------------------- CPU control (v0.2.0)
+    private List<CpuControl.Policy> cpuPolicies = new ArrayList<>();
+
+    private void buildCpuCard() {
+        content.addView(sectionTitle(s("cpu_section")));
+        final LinearLayout c = card();
+        c.addView(text(s("cpu_desc"), 12, MUTED, false));
+        c.addView(guardRow(s("cpu_overclock"), s("cpu_overclock_desc"),
+                config.cpuOverclock, new CompoundButton.OnCheckedChangeListener() {
+                    @Override public void onCheckedChanged(CompoundButton b, boolean v) {
+                        if (suppressListeners) return;
+                        config.cpuOverclock = v;
+                        if (v) config.cpuControl = true;
+                        saveConfigAsync(s("save_failed"));
+                        applyCpuAsync(v);
+                    }
+                }));
+        c.addView(guardRow(s("cpu_control_toggle"), s("cpu_control_desc"),
+                config.cpuControl, new CompoundButton.OnCheckedChangeListener() {
+                    @Override public void onCheckedChanged(CompoundButton b, boolean v) {
+                        if (suppressListeners) return;
+                        config.cpuControl = v;
+                        if (!v) config.cpuOverclock = false;
+                        saveConfigAsync(s("save_failed"));
+                        if (v) applyCpuAsync(true); else restoreCpuStockAsync();
+                    }
+                }));
+        final LinearLayout clusters = new LinearLayout(this);
+        clusters.setOrientation(LinearLayout.VERTICAL);
+        clusters.addView(text(s("cpu_loading"), 12, MUTED, false));
+        c.addView(clusters);
+        Button restore = actionButton(s("cpu_restore_stock"));
+        restore.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                config.cpuControl = false;
+                config.cpuOverclock = false;
+                saveConfigAsync(s("save_failed"));
+                restoreCpuStockAsync();
+            }
+        });
+        c.addView(restore);
+        TextView note = text(s("cpu_thermal_note"), 12, ACCENT, false);
+        note.setPadding(0, dp(8), 0, 0);
+        c.addView(note);
+        content.addView(c);
+        bg.execute(new Runnable() {
+            @Override public void run() {
+                final List<CpuControl.Policy> pols = CpuControl.fetchBlocking();
+                ui.post(new Runnable() {
+                    @Override public void run() {
+                        cpuPolicies = pols;
+                        clusters.removeAllViews();
+                        if (pols.isEmpty()) {
+                            clusters.addView(text(s("cpu_unsupported"), 12, ACCENT, false));
+                            return;
+                        }
+                        for (final CpuControl.Policy pol : pols) {
+                            clusters.addView(buildCpuClusterRow(pol));
+                        }
+                    }
+                });
+            }
+        });
+    }
+
+    private LinearLayout buildCpuClusterRow(final CpuControl.Policy pol) {
+        LinearLayout wrap = new LinearLayout(this);
+        wrap.setOrientation(LinearLayout.VERTICAL);
+        wrap.setPadding(0, dp(10), 0, dp(4));
+        wrap.addView(text(s("cpu_cluster", pol.name.replace("policy", ""),
+                pol.relatedCpus.isEmpty() ? "?" : pol.relatedCpus), 14, TEXT, true));
+        long selMin = config.cpuMinKhz.containsKey(pol.name)
+                ? config.cpuMinKhz.get(pol.name) : pol.curMin;
+        long selMax = config.cpuMaxKhz.containsKey(pol.name)
+                ? config.cpuMaxKhz.get(pol.name) : pol.curMax;
+        String selGov = config.cpuGovernor.containsKey(pol.name)
+                ? config.cpuGovernor.get(pol.name) : pol.governor;
+        wrap.addView(text(s("cpu_now", CpuControl.formatKhz(pol.curFreq),
+                CpuControl.formatKhz(selMin), CpuControl.formatKhz(selMax),
+                selGov), 12, GOLD, false));
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setPadding(0, dp(6), 0, 0);
+        row.addView(cpuPickChip(s("cpu_min") + ": " + CpuControl.formatKhz(selMin),
+                new View.OnClickListener() {
+                    @Override public void onClick(View v) { pickCpuFreq(pol, true); }
+                }));
+        row.addView(cpuPickChip(s("cpu_max") + ": " + CpuControl.formatKhz(selMax),
+                new View.OnClickListener() {
+                    @Override public void onClick(View v) { pickCpuFreq(pol, false); }
+                }));
+        row.addView(cpuPickChip(selGov, new View.OnClickListener() {
+            @Override public void onClick(View v) { pickCpuGovernor(pol); }
+        }));
+        wrap.addView(row);
+        return wrap;
+    }
+
+    private TextView cpuPickChip(String label, View.OnClickListener click) {
+        TextView chip = text(label, 12, TEXT, true);
+        chip.setPadding(dp(10), dp(7), dp(10), dp(7));
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(CARD);
+        g.setCornerRadius(dp(12));
+        g.setStroke(dp(1), MUTED);
+        chip.setBackground(g);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.rightMargin = dp(8);
+        chip.setLayoutParams(lp);
+        chip.setOnClickListener(click);
+        return chip;
+    }
+
+    private void pickCpuFreq(final CpuControl.Policy pol, final boolean isMin) {
+        final String[] labels = new String[pol.freqs.size()];
+        for (int i = 0; i < pol.freqs.size(); i++) {
+            labels[i] = CpuControl.formatKhz(pol.freqs.get(i));
+        }
+        new AlertDialog.Builder(this)
+                .setTitle(s(isMin ? "cpu_min" : "cpu_max"))
+                .setItems(labels, new android.content.DialogInterface.OnClickListener() {
+                    @Override public void onClick(android.content.DialogInterface d, int which) {
+                        long f = CpuControl.clampFreq(pol, pol.freqs.get(which));
+                        if (isMin) config.cpuMinKhz.put(pol.name, f);
+                        else config.cpuMaxKhz.put(pol.name, f);
+                        config.cpuControl = true;
+                        config.cpuOverclock = false;
+                        saveConfigAsync(s("save_failed"));
+                        applyCpuAsync(true);
+                        showTab(0);
+                    }
+                }).show();
+    }
+
+    private void pickCpuGovernor(final CpuControl.Policy pol) {
+        final String[] labels = pol.governors.toArray(new String[0]);
+        new AlertDialog.Builder(this)
+                .setTitle(s("cpu_governor"))
+                .setItems(labels, new android.content.DialogInterface.OnClickListener() {
+                    @Override public void onClick(android.content.DialogInterface d, int which) {
+                        config.cpuGovernor.put(pol.name, labels[which]);
+                        config.cpuControl = true;
+                        config.cpuOverclock = false;
+                        saveConfigAsync(s("save_failed"));
+                        applyCpuAsync(true);
+                        showTab(0);
+                    }
+                }).show();
+    }
+
+    private void applyCpuAsync(final boolean toast) {
+        bg.execute(new Runnable() {
+            @Override public void run() {
+                List<CpuControl.Policy> pols = cpuPolicies.isEmpty()
+                        ? CpuControl.fetchBlocking() : cpuPolicies;
+                final boolean ok = CpuControl.applyBlocking(config, pols);
+                if (toast) ui.post(new Runnable() {
+                    @Override public void run() {
+                        Toast.makeText(MainActivity.this,
+                                ok ? s("cpu_applied") : s("cpu_unsupported"),
+                                Toast.LENGTH_SHORT).show();
+                    }
+                });
+            }
+        });
+    }
+
+    private void restoreCpuStockAsync() {
+        bg.execute(new Runnable() {
+            @Override public void run() {
+                List<CpuControl.Policy> pols = cpuPolicies.isEmpty()
+                        ? CpuControl.fetchBlocking() : cpuPolicies;
+                final boolean ok = CpuControl.restoreStockBlocking(pols);
+                ui.post(new Runnable() {
+                    @Override public void run() {
+                        Toast.makeText(MainActivity.this,
+                                ok ? s("cpu_restored") : s("cpu_unsupported"),
+                                Toast.LENGTH_SHORT).show();
+                        showTab(0);
                     }
                 });
             }

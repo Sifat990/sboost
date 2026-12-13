@@ -1,1 +1,6 @@
-{"versionCode": 10, "versionName": "0.1.9", "apkUrl": "https://github.com/Sifat990/sboost/releases/download/v0.1.9/SBoostAI.apk", "notes": "v0.1.9: FPS accuracy (dashboard Choreographer gauge, in-game SurfaceFlinger-first with 0/1 rejection), Network fix + live download/upload speed, overlay hides over SBoost, animated icons, System Apps manager (disable/uninstall/export APK; protected apps export-only), ROM badge, RAM Boost manual+automatic, FPS Lock stabilizer."}
+{
+  "versionCode": 11,
+  "versionName": "0.2.0",
+  "apkUrl": "https://github.com/Sifat990/sboost/releases/download/v0.2.0/SBoostAI.apk",
+  "notes": "v0.2.0: CPU Frequency Control - per-cluster min/max frequency + governor selectors from kernel available steps, Overclock mode max-performance lock at kernel maximum, Restore stock button, thermal auto-restore at 45C battery. Never above kernel max, thermal protection untouched."
+}

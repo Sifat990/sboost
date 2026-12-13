@@ -32,6 +32,9 @@ import java.util.regex.Pattern;
  *   ram_boost_interval_min=5|10|15|30 (v0.1.9, default 10)
  *   fps_lock=0|1 (v0.1.9, default 0: refresh+performance held)
  *   fps_lock_hz=N (v0.1.9, chosen refresh rate for FPS Lock)
+ *   cpu_control=0|1 (v0.2.0, default 0: per-cluster freq/governor)
+ *   cpu_overclock=0|1 (v0.2.0, default 0: max-performance lock at kernel max)
+ *   cpu.<policy>.min_khz/max_khz=N, cpu.<policy>.governor=name
  *   app.<package.name>=performance|balanced
  */
 public final class SBoostConfig {
@@ -66,6 +69,11 @@ public final class SBoostConfig {
     public int ramBoostIntervalMin = 10;
     public boolean fpsLock = false;
     public int fpsLockHz = 0;
+    public boolean cpuControl = false;
+    public boolean cpuOverclock = false;
+    public final LinkedHashMap<String, Long> cpuMinKhz = new LinkedHashMap<>();
+    public final LinkedHashMap<String, Long> cpuMaxKhz = new LinkedHashMap<>();
+    public final LinkedHashMap<String, String> cpuGovernor = new LinkedHashMap<>();
     /** packages that trigger Game Mode */
     public final java.util.LinkedHashSet<String> games = new java.util.LinkedHashSet<>();
     /** package -> keep|low|block while charging */
@@ -174,8 +182,36 @@ public final class SBoostConfig {
                         if (ChargeControl.isValidLimit(lim)) c.chargeLimit = lim;
                     } catch (NumberFormatException ignored) {}
                     break;
+                case "cpu_control":
+                    c.cpuControl = "1".equals(v);
+                    break;
+                case "cpu_overclock":
+                    c.cpuOverclock = "1".equals(v);
+                    break;
                 default:
-                    if (k.startsWith("chargeapp.")) {
+                    if (k.startsWith("cpu.policy")) {
+                        // cpu.policy0.min_khz / .max_khz / .governor
+                        String rest = k.substring(4);
+                        int dot = rest.indexOf('.');
+                        if (dot > 0) {
+                            String pol = rest.substring(0, dot);
+                            String field = rest.substring(dot + 1);
+                            if (pol.matches("policy[0-9]+")) {
+                                try {
+                                    if (field.equals("min_khz")) {
+                                        long n = Long.parseLong(v);
+                                        if (n > 0 && n < 10000000L) c.cpuMinKhz.put(pol, n);
+                                    } else if (field.equals("max_khz")) {
+                                        long n = Long.parseLong(v);
+                                        if (n > 0 && n < 10000000L) c.cpuMaxKhz.put(pol, n);
+                                    } else if (field.equals("governor")
+                                            && v.matches("[a-zA-Z0-9_-]+")) {
+                                        c.cpuGovernor.put(pol, v);
+                                    }
+                                } catch (NumberFormatException ignored) {}
+                            }
+                        }
+                    } else if (k.startsWith("chargeapp.")) {
                         String pkg = k.substring(10);
                         if (isValidPackage(pkg)
                                 && (v.equals("keep") || v.equals("low")
@@ -225,6 +261,28 @@ public final class SBoostConfig {
         sb.append("ram_boost_interval_min=").append(ramBoostIntervalMin).append('\n');
         sb.append("fps_lock=").append(fpsLock ? '1' : '0').append('\n');
         sb.append("fps_lock_hz=").append(fpsLockHz).append('\n');
+        sb.append("cpu_control=").append(cpuControl ? '1' : '0').append('\n');
+        sb.append("cpu_overclock=").append(cpuOverclock ? '1' : '0').append('\n');
+        java.util.TreeSet<String> cpuPols = new java.util.TreeSet<>();
+        cpuPols.addAll(cpuMinKhz.keySet());
+        cpuPols.addAll(cpuMaxKhz.keySet());
+        cpuPols.addAll(cpuGovernor.keySet());
+        for (String pol : cpuPols) {
+            if (!pol.matches("policy[0-9]+")) continue;
+            if (cpuMinKhz.containsKey(pol)) {
+                sb.append("cpu.").append(pol).append(".min_khz=")
+                        .append(cpuMinKhz.get(pol)).append('\n');
+            }
+            if (cpuMaxKhz.containsKey(pol)) {
+                sb.append("cpu.").append(pol).append(".max_khz=")
+                        .append(cpuMaxKhz.get(pol)).append('\n');
+            }
+            String g = cpuGovernor.get(pol);
+            if (g != null && g.matches("[a-zA-Z0-9_-]+")) {
+                sb.append("cpu.").append(pol).append(".governor=")
+                        .append(g).append('\n');
+            }
+        }
         for (String pkg : games) {
             if (isValidPackage(pkg)) {
                 sb.append("game.").append(pkg).append("=1\n");

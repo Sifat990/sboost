@@ -1,5 +1,20 @@
 # SBoost AI Changelog
 
+## v0.2.0 (2026-12-13) — CPU Frequency Control + Overclock max-lock
+- **CPU Frequency Control** (new dashboard section): per-cluster
+  min/max frequency selectors and governor selector, read live from
+  `scaling_available_frequencies` / `scaling_available_governors`,
+  applied via root, persisted in config, re-applied by the watcher
+  (survives reboot/profile changes).
+- **Overclock mode (max lock)**: locks every cluster at its kernel
+  maximum frequency (performance governor if offered). Honest limit:
+  a locked kernel cannot exceed stock maximum - this holds top speed.
+- **Restore stock** button: cpuinfo min/max + schedutil.
+- **Safety**: never above kernel max, values validated against the
+  kernel lists, thermal protection never touched, auto stock-restore
+  at battery >=45C / SoC >=85C (re-applies when cool), safe mode and
+  watcher exit restore stock.
+
 ## v0.1.9 (2026-12-10) — FPS accuracy, System Apps, RAM Boost, FPS Lock
 - **FPS accuracy**: dashboard gauge now measures SBoost's own frames
   via Choreographer while the dashboard is open, so it is always live

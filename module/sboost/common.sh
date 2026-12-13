@@ -5,7 +5,7 @@
 #  - thermal protection is NEVER touched or disabled
 #  - performance governor is NEVER locked; schedutil stays in charge
 
-SBOOST_VERSION="v0.1.9"
+SBOOST_VERSION="v0.2.0"
 SBOOST_DATA="${SBOOST_DATA_OVERRIDE:-/data/adb/sboost}"
 SBOOST_CONFIG="$SBOOST_DATA/config.conf"
 SBOOST_STATE="$SBOOST_DATA/state.conf"
@@ -53,6 +53,9 @@ sb_log() {
 #   ram_boost_interval_min=5|10|15|30 (v0.1.9, default 10)
 #   fps_lock=0|1           (v0.1.9, default 0: refresh+perf held)
 #   fps_lock_hz=N          (v0.1.9, chosen refresh rate)
+#   cpu_control=0|1        (v0.2.0, default 0: per-cluster freq/gov)
+#   cpu_overclock=0|1      (v0.2.0, default 0: max lock at kernel max)
+#   cpu.<policy>.min_khz/max_khz=N, cpu.<policy>.governor=name
 #   app.<package.name>=performance|balanced
 CFG_MASTER_MODE="smart"
 CFG_BASE_MODE="balanced"
@@ -75,6 +78,8 @@ CFG_RAM_BOOST_AUTO="0"
 CFG_RAM_BOOST_INTERVAL_MIN="10"
 CFG_FPS_LOCK="0"
 CFG_FPS_LOCK_HZ="0"
+CFG_CPU_CONTROL="0"
+CFG_CPU_OVERCLOCK="0"
 
 sb_load_config() {
     CFG_MASTER_MODE="smart"
@@ -98,6 +103,8 @@ sb_load_config() {
     CFG_RAM_BOOST_INTERVAL_MIN="10"
     CFG_FPS_LOCK="0"
     CFG_FPS_LOCK_HZ="0"
+    CFG_CPU_CONTROL="0"
+    CFG_CPU_OVERCLOCK="0"
     [ -f "$SBOOST_CONFIG" ] || return 0
     while IFS='=' read -r _k _v; do
         case "$_k" in
@@ -154,6 +161,10 @@ sb_load_config() {
                            CFG_FPS_LOCK_HZ="$_v"
                        fi ;;
                 esac ;;
+            cpu_control)
+                case "$_v" in 0|1) CFG_CPU_CONTROL="$_v" ;; esac ;;
+            cpu_overclock)
+                case "$_v" in 0|1) CFG_CPU_OVERCLOCK="$_v" ;; esac ;;
         esac
     done < "$SBOOST_CONFIG"
 }
@@ -193,6 +204,8 @@ ram_boost_auto=0
 ram_boost_interval_min=10
 fps_lock=0
 fps_lock_hz=0
+cpu_control=0
+cpu_overclock=0
 app.ai.antigem=performance
 EOF
         chmod 644 "$SBOOST_CONFIG" 2>/dev/null
@@ -479,6 +492,113 @@ sb_apply_peak_refresh() {
     settings put system peak_refresh_rate "$_hz.0" 2>/dev/null
     settings put system min_refresh_rate "$_hz.0" 2>/dev/null
     sb_log "peak_refresh: locked display at ${_hz}Hz (was ${_cur:-unset})"
+}
+
+
+# ------------------------------------------------- CPU control (v0.2.0)
+# Per-cluster min/max frequency + governor from the kernel's own
+# available lists ONLY, clamped to cpuinfo_min/max_freq. Overclock
+# mode = max-performance lock at kernel maximum (a locked kernel
+# cannot exceed stock max; never attempted). Thermal protection is
+# never touched: battery >=45C or SoC >=85C auto-restores stock,
+# re-applies when cool (battery <40C and SoC <80C). Safe mode too.
+SB_CPU_THERMAL_OFF="0"
+sb_cpu_cfg() { # $1=policy $2=field -> value or empty
+    grep -m1 "^cpu\.$1\.$2=" "$SBOOST_CONFIG" 2>/dev/null | cut -d= -f2
+}
+sb_cpu_freq_ok() { # $1=policy dir $2=khz -> 1 if in available list
+    case "$2" in ''|*[!0-9]*) echo 0; return 0 ;; esac
+    for _f in $(cat "$1/scaling_available_frequencies" 2>/dev/null); do
+        [ "$_f" = "$2" ] && { echo 1; return 0; }
+    done
+    echo 0
+}
+sb_cpu_gov_ok() { # $1=policy dir $2=governor
+    case "$2" in ''|*[!a-zA-Z0-9_-]*) echo 0; return 0 ;; esac
+    for _g in $(cat "$1/scaling_available_governors" 2>/dev/null); do
+        [ "$_g" = "$2" ] && { echo 1; return 0; }
+    done
+    echo 0
+}
+sb_cpu_restore_stock() {
+    for _p in /sys/devices/system/cpu/cpufreq/policy*; do
+        [ -d "$_p" ] || continue
+        _max=$(cat "$_p/cpuinfo_max_freq" 2>/dev/null)
+        _min=$(cat "$_p/cpuinfo_min_freq" 2>/dev/null)
+        case "$_max" in ''|*[!0-9]*) continue ;; esac
+        case "$_min" in ''|*[!0-9]*) _min="$_max" ;; esac
+        sb_write_node "$_p/scaling_max_freq" "$_max" >/dev/null
+        sb_write_node "$_p/scaling_min_freq" "$_min" >/dev/null
+        if [ "$(sb_cpu_gov_ok "$_p" schedutil)" = "1" ]; then
+            sb_write_node "$_p/scaling_governor" "schedutil" >/dev/null
+        fi
+    done
+}
+sb_cpu_apply() {
+    if [ "$CFG_CPU_CONTROL" != "1" ] && [ "$CFG_CPU_OVERCLOCK" != "1" ]; then
+        return 0
+    fi
+    if sb_safe_mode_active; then
+        if [ "$SB_CPU_THERMAL_OFF" != "1" ]; then
+            sb_cpu_restore_stock
+            SB_CPU_THERMAL_OFF="1"
+            sb_log "cpu_control: safe mode - stock restored"
+        fi
+        return 0
+    fi
+    _temps=$(sb_temps); _batt=$(echo "$_temps" | cut -d' ' -f1)
+    _soc=$(echo "$_temps" | cut -d' ' -f2)
+    _hot=0
+    case "$_batt" in ''|*[!0-9-]*) ;; *) [ "$_batt" -ge 45 ] && _hot=1 ;; esac
+    case "$_soc" in ''|*[!0-9-]*) ;; *) [ "$_soc" -ge 85 ] && _hot=1 ;; esac
+    if [ "$_hot" = "1" ]; then
+        if [ "$SB_CPU_THERMAL_OFF" != "1" ]; then
+            sb_cpu_restore_stock
+            SB_CPU_THERMAL_OFF="1"
+            sb_log "cpu_control: THERMAL battery=${_batt:-?}C soc=${_soc:-?}C - stock restored"
+        fi
+        return 0
+    fi
+    if [ "$SB_CPU_THERMAL_OFF" = "1" ]; then
+        _cool=1
+        case "$_batt" in ''|*[!0-9-]*) ;; *) [ "$_batt" -ge 40 ] && _cool=0 ;; esac
+        case "$_soc" in ''|*[!0-9-]*) ;; *) [ "$_soc" -ge 80 ] && _cool=0 ;; esac
+        [ "$_cool" = "1" ] || return 0
+        SB_CPU_THERMAL_OFF="0"
+        sb_log "cpu_control: cooled battery=${_batt:-?}C soc=${_soc:-?}C - re-applying"
+    fi
+    for _p in /sys/devices/system/cpu/cpufreq/policy*; do
+        [ -d "$_p" ] || continue
+        _name="${_p##*/}"
+        _cmax=$(cat "$_p/cpuinfo_max_freq" 2>/dev/null)
+        _cmin=$(cat "$_p/cpuinfo_min_freq" 2>/dev/null)
+        case "$_cmax" in ''|*[!0-9]*) continue ;; esac
+        case "$_cmin" in ''|*[!0-9]*) _cmin="$_cmax" ;; esac
+        if [ "$CFG_CPU_OVERCLOCK" = "1" ]; then
+            _wmin="$_cmax"; _wmax="$_cmax"
+            if [ "$(sb_cpu_gov_ok "$_p" performance)" = "1" ]; then
+                _wgov="performance"
+            elif [ "$(sb_cpu_gov_ok "$_p" schedutil)" = "1" ]; then
+                _wgov="schedutil"
+            else _wgov=""; fi
+        else
+            _wmin=$(sb_cpu_cfg "$_name" min_khz)
+            _wmax=$(sb_cpu_cfg "$_name" max_khz)
+            _wgov=$(sb_cpu_cfg "$_name" governor)
+            [ "$(sb_cpu_freq_ok "$_p" "$_wmin")" = "1" ] || _wmin="$_cmin"
+            [ "$(sb_cpu_freq_ok "$_p" "$_wmax")" = "1" ] || _wmax="$_cmax"
+            [ "$_wmin" -gt "$_cmax" ] && _wmin="$_cmax"
+            [ "$_wmax" -gt "$_cmax" ] && _wmax="$_cmax"
+            [ "$_wmin" -gt "$_wmax" ] && _wmin="$_wmax"
+            [ "$(sb_cpu_gov_ok "$_p" "$_wgov")" = "1" ] || _wgov=""
+        fi
+        # widen first, then narrow: min<=max always holds
+        sb_write_node "$_p/scaling_max_freq" "$_cmax" >/dev/null
+        sb_write_node "$_p/scaling_min_freq" "$_wmin" >/dev/null
+        sb_write_node "$_p/scaling_max_freq" "$_wmax" >/dev/null
+        [ -n "$_wgov" ] && sb_write_node "$_p/scaling_governor" "$_wgov" >/dev/null
+    done
+    sb_log "cpu_control: applied overclock=$CFG_CPU_OVERCLOCK"
 }
 
 # ------------------------------------------------- RAM Boost (v0.1.9)
