@@ -1,5 +1,14 @@
 # SBoost AI Changelog
 
+## v0.3.6 (2026-12-14) — Flasher: simpler partition picker
+- Flasher now shows ONLY common partitions (recovery, init_boot,
+  boot, vendor_boot, dtbo, vbmeta, vbmeta_system, vbmeta_vendor).
+- Other partitions are no longer a huge grid: type a name in
+  "Other partition? Type name…" and at most 6 matching red chips
+  appear. Empty search shows nothing.
+- All safeguards unchanged: typed-name confirmation, mandatory
+  backup, device-verification verdicts for advanced partitions.
+
 ## v0.3.5 (2026-12-14) — Storage: all volumes (SD + USB)
 - Storage card now enumerates **all volumes** via StorageManager
   (fallback: external files dirs): internal storage ring as before,

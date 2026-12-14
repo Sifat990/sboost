@@ -53,7 +53,7 @@ right-to-left. Log output stays English (it is diagnostics). Translations
 are community-quality and not yet native-speaker reviewed — corrections
 are welcome.
 
-## Features (v0.3.5)
+## Features (v0.3.6)
 - **Storage: all volumes** (v0.3.5) — internal ring plus SD card and
   USB pendrive (OTG) rows with live usage % bars; plug/unplug appears
   without restarting the app.

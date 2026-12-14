@@ -2538,11 +2538,12 @@ public class MainActivity extends Activity {
     private File flashFile;          // staged img (app-readable)
     private String flashFileName = "";
     private LinearLayout flashPartRow;
+    private EditText flashSearch;
+    private LinearLayout flashResults;
     private TextView flashStatus;
     private TextView flashLog;
     private ProgressBar flashBar;
     private volatile boolean flashBusy = false;
-    private boolean flashShowAll = false;
     private String flashFilter = "";
 
     private void buildRomTab() {
@@ -2596,6 +2597,29 @@ public class MainActivity extends Activity {
         flashPartRow = new LinearLayout(this);
         flashPartRow.setOrientation(LinearLayout.VERTICAL);
         c.addView(flashPartRow);
+        flashSearch = new EditText(this);
+        flashSearch.setHint(s("rom_flash_other_hint"));
+        flashSearch.setTextColor(TEXT);
+        flashSearch.setHintTextColor(MUTED);
+        flashSearch.setSingleLine(true);
+        flashSearch.setVisibility(View.GONE);
+        flashSearch.addTextChangedListener(
+                new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(
+                    CharSequence c, int a, int b, int n) {}
+            @Override public void onTextChanged(
+                    CharSequence c, int a, int b, int n) {}
+            @Override public void afterTextChanged(
+                    android.text.Editable e) {
+                flashFilter = e.toString().trim()
+                        .toLowerCase(java.util.Locale.ROOT);
+                renderAdvancedResults();
+            }
+        });
+        c.addView(flashSearch);
+        flashResults = new LinearLayout(this);
+        flashResults.setOrientation(LinearLayout.VERTICAL);
+        c.addView(flashResults);
         flashStatus = text("", 13, GOLD, false);
         flashStatus.setPadding(0, dp(8), 0, 0);
         c.addView(flashStatus);
@@ -2660,7 +2684,7 @@ public class MainActivity extends Activity {
         }, "sboost-flash-detect").start();
     }
 
-    /** Render common chips + optional advanced (all partitions) grid. */
+    /** Common chips only; advanced partitions via type-to-search. */
     private void renderFlashPartitions() {
         if (flashPartRow == null || currentTab != 4) return;
         flashPartRow.removeAllViews();
@@ -2668,6 +2692,10 @@ public class MainActivity extends Activity {
         if (dev == null || dev.partitions.isEmpty()) {
             flashPartRow.addView(text(s("rom_flash_no_partitions"),
                     13, RED, false));
+            if (flashSearch != null) {
+                flashSearch.setVisibility(View.GONE);
+            }
+            if (flashResults != null) flashResults.removeAllViews();
             return;
         }
         if (!dev.slot.isEmpty()) {
@@ -2676,71 +2704,41 @@ public class MainActivity extends Activity {
         }
         flashPartRow.addView(text(s("rom_flash_common"),
                 13, GOLD, true));
-        addPartitionChips(Flasher.commonPartitions(dev), 3, false);
-        final List<Flasher.Partition> advanced =
-                Flasher.advancedPartitions(dev);
-        if (!advanced.isEmpty()) {
-            Button toggle = actionButton(flashShowAll
-                    ? s("rom_flash_hide_all")
-                    : s("rom_flash_show_all",
-                            String.valueOf(advanced.size())));
-            toggle.setOnClickListener(new View.OnClickListener() {
-                @Override public void onClick(View v) {
-                    flashShowAll = !flashShowAll;
-                    renderFlashPartitions();
-                }
-            });
-            flashPartRow.addView(toggle);
-            if (flashShowAll) {
-                TextView warn = text(s("rom_flash_advanced_warn"),
-                        12, RED, true);
-                warn.setPadding(0, dp(8), 0, dp(2));
-                flashPartRow.addView(warn);
-                if (advanced.size() > 20) {
-                    final EditText search = new EditText(this);
-                    search.setHint(s("rom_flash_search_hint"));
-                    search.setText(flashFilter);
-                    search.setTextColor(TEXT);
-                    search.setHintTextColor(MUTED);
-                    search.setSingleLine(true);
-                    search.addTextChangedListener(
-                            new android.text.TextWatcher() {
-                        @Override public void beforeTextChanged(
-                                CharSequence c, int a, int b, int n) {}
-                        @Override public void onTextChanged(
-                                CharSequence c, int a, int b, int n) {}
-                        @Override public void afterTextChanged(
-                                android.text.Editable e) {
-                            String f = e.toString().trim()
-                                    .toLowerCase(java.util.Locale.ROOT);
-                            if (!f.equals(flashFilter)) {
-                                flashFilter = f;
-                                renderFlashPartitions();
-                                // restore focus/cursor after re-render
-                                search.requestFocus();
-                                search.setSelection(
-                                        search.getText().length());
-                            }
-                        }
-                    });
-                    flashPartRow.addView(search);
-                }
-                List<Flasher.Partition> shown =
-                        new java.util.ArrayList<>();
-                for (Flasher.Partition part : advanced) {
-                    if (flashFilter.isEmpty() || part.name
-                            .toLowerCase(java.util.Locale.ROOT)
-                            .contains(flashFilter)) {
-                        shown.add(part);
-                    }
-                }
-                addPartitionChips(shown, 2, true);
-            }
+        addPartitionChips(flashPartRow,
+                Flasher.commonPartitions(dev), 3, false);
+        if (flashSearch != null) {
+            flashSearch.setVisibility(
+                    Flasher.advancedPartitions(dev).isEmpty()
+                            ? View.GONE : View.VISIBLE);
         }
+        renderAdvancedResults();
         updateFlashStatus();
     }
 
-    private void addPartitionChips(List<Flasher.Partition> parts,
+    /** At most 6 advanced matches; empty search shows nothing. */
+    private void renderAdvancedResults() {
+        if (flashResults == null || currentTab != 4) return;
+        flashResults.removeAllViews();
+        final Flasher.Device dev = flashDevice;
+        if (dev == null || flashFilter.isEmpty()) return;
+        List<Flasher.Partition> shown = new java.util.ArrayList<>();
+        for (Flasher.Partition part : Flasher.advancedPartitions(dev)) {
+            if (part.name.toLowerCase(java.util.Locale.ROOT)
+                    .contains(flashFilter)) {
+                shown.add(part);
+                if (shown.size() >= 6) break;
+            }
+        }
+        if (shown.isEmpty()) return;
+        TextView warn = text(s("rom_flash_advanced_warn"),
+                12, RED, true);
+        warn.setPadding(0, dp(8), 0, dp(2));
+        flashResults.addView(warn);
+        addPartitionChips(flashResults, shown, 2, true);
+    }
+
+    private void addPartitionChips(LinearLayout target,
+            List<Flasher.Partition> parts,
             int perRow, boolean danger) {
         LinearLayout chips = null;
         int i = 0;
@@ -2748,7 +2746,7 @@ public class MainActivity extends Activity {
             if (i % perRow == 0) {
                 chips = new LinearLayout(MainActivity.this);
                 chips.setOrientation(LinearLayout.HORIZONTAL);
-                flashPartRow.addView(chips);
+                target.addView(chips);
             }
             boolean sel = part.name.equals(flashPartition);
             Button chip = actionButton(part.display()
