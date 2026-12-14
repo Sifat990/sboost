@@ -2538,6 +2538,8 @@ public class MainActivity extends Activity {
     private File flashFile;          // staged img (app-readable)
     private String flashFileName = "";
     private LinearLayout flashPartRow;
+    private LinearLayout flashSlotRow;
+    private int flashSlotMode = Flasher.SLOT_CURRENT;
     private EditText flashSearch;
     private LinearLayout flashResults;
     private TextView flashStatus;
@@ -2597,6 +2599,9 @@ public class MainActivity extends Activity {
         flashPartRow = new LinearLayout(this);
         flashPartRow.setOrientation(LinearLayout.VERTICAL);
         c.addView(flashPartRow);
+        flashSlotRow = new LinearLayout(this);
+        flashSlotRow.setOrientation(LinearLayout.VERTICAL);
+        c.addView(flashSlotRow);
         flashSearch = new EditText(this);
         flashSearch.setHint(s("rom_flash_other_hint"));
         flashSearch.setTextColor(TEXT);
@@ -2712,7 +2717,56 @@ public class MainActivity extends Activity {
                             ? View.GONE : View.VISIBLE);
         }
         renderAdvancedResults();
+        renderSlotSelector();
         updateFlashStatus();
+    }
+
+    /** Slot chips: Current / A / B / Both A+B (v0.3.7). */
+    private void renderSlotSelector() {
+        if (flashSlotRow == null || currentTab != 4) return;
+        flashSlotRow.removeAllViews();
+        final Flasher.Device dev = flashDevice;
+        if (dev == null || dev.partitions.isEmpty()) return;
+        boolean slotted = dev.isSlotted(flashPartition);
+        TextView label = text(s("rom_flash_slot_label"), 13, GOLD, true);
+        label.setPadding(0, dp(10), 0, 0);
+        flashSlotRow.addView(label);
+        if (!slotted) {
+            TextView note = text(s("rom_flash_slot_single"),
+                    12, MUTED, false);
+            note.setPadding(0, dp(4), 0, 0);
+            flashSlotRow.addView(note);
+            return;
+        }
+        String cur = dev.slot.isEmpty() ? "?" : dev.slot;
+        String[] labels = {
+                s("rom_flash_slot_current", cur),
+                s("rom_flash_slot_a"),
+                s("rom_flash_slot_b"),
+                s("rom_flash_slot_both")};
+        int[] modes = {Flasher.SLOT_CURRENT, Flasher.SLOT_A,
+                Flasher.SLOT_B, Flasher.SLOT_BOTH};
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        for (int i = 0; i < labels.length; i++) {
+            final int mode = modes[i];
+            boolean sel = flashSlotMode == mode;
+            Button chip = actionButton(labels[i] + (sel ? " \u2713" : ""));
+            chip.setAlpha(sel ? 1f : 0.55f);
+            chip.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    flashSlotMode = mode;
+                    renderSlotSelector();
+                    updateFlashStatus();
+                }
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            lp.rightMargin = dp(6);
+            lp.topMargin = dp(6);
+            row.addView(chip, lp);
+        }
+        flashSlotRow.addView(row);
     }
 
     /** At most 6 advanced matches; empty search shows nothing. */
@@ -2749,7 +2803,7 @@ public class MainActivity extends Activity {
                 target.addView(chips);
             }
             boolean sel = part.name.equals(flashPartition);
-            Button chip = actionButton(part.display()
+            Button chip = actionButton(part.name
                     + (sel ? " \u2713" : ""));
             if (danger) chip.setTextColor(RED);
             chip.setAlpha(sel ? 1f : 0.55f);
@@ -2771,7 +2825,12 @@ public class MainActivity extends Activity {
     private void updateFlashStatus() {
         if (flashStatus == null) return;
         StringBuilder sb = new StringBuilder();
-        sb.append(s("rom_flash_partition", flashPartition));
+        java.util.List<Flasher.Partition> targets = flashDevice == null
+                ? null : Flasher.resolveTargets(flashDevice,
+                        flashPartition, flashSlotMode);
+        sb.append(s("rom_flash_partition", targets == null
+                || targets.isEmpty() ? flashPartition
+                : Flasher.targetNames(targets)));
         if (flashFile != null) {
             sb.append("\n").append(s("rom_flash_selected", flashFileName,
                     Updater.formatBytes(flashFile.length())));
@@ -2955,12 +3014,19 @@ public class MainActivity extends Activity {
             return;
         }
         if (flashFile == null || !flashFile.exists()) return;
-        final Flasher.Partition part = flashDevice == null ? null
-                : flashDevice.find(flashPartition);
-        if (part == null) {
-            flashLogLine(s("rom_flash_no_partitions"));
+        final java.util.List<Flasher.Partition> targets =
+                flashDevice == null ? null : Flasher.resolveTargets(
+                        flashDevice, flashPartition, flashSlotMode);
+        if (targets == null || targets.isEmpty()) {
+            flashLogLine(s("rom_flash_slot_missing", flashPartition));
+            if (flashStatus != null) {
+                flashStatus.setTextColor(RED);
+                flashStatus.setText(s("rom_flash_slot_missing",
+                        flashPartition));
+            }
             return;
         }
+        final Flasher.Partition part = targets.get(0);
         String magic = Flasher.imgMagic(flashFile);
         if ("bad".equals(magic)) {
             flashLogLine(s("rom_flash_bad_file"));
@@ -2970,11 +3036,18 @@ public class MainActivity extends Activity {
             }
             return;
         }
-        if (part.sizeBytes > 0 && flashFile.length() > part.sizeBytes) {
+        Flasher.Partition tooSmall = null;
+        for (Flasher.Partition tp : targets) {
+            if (tp.sizeBytes > 0 && flashFile.length() > tp.sizeBytes) {
+                tooSmall = tp;
+                break;
+            }
+        }
+        if (tooSmall != null) {
             String msg = s("rom_flash_too_big",
                     Updater.formatBytes(flashFile.length()),
-                    part.display(),
-                    Updater.formatBytes(part.sizeBytes));
+                    tooSmall.display(),
+                    Updater.formatBytes(tooSmall.sizeBytes));
             flashLogLine(msg);
             if (flashStatus != null) {
                 flashStatus.setTextColor(RED);
@@ -2996,15 +3069,22 @@ public class MainActivity extends Activity {
                 final long free = Flasher.freeBackupSpaceBlocking();
                 ui.post(new Runnable() {
                     @Override public void run() {
-                        showFlashConfirm(part, verdict, free);
+                        showFlashConfirm(targets, verdict, free);
                     }
                 });
             }
         }, "sboost-flash-verify").start();
     }
 
-    private void showFlashConfirm(final Flasher.Partition part,
+    private void showFlashConfirm(
+            final java.util.List<Flasher.Partition> targets,
             final Flasher.ImgVerdict verdict, long freeBytes) {
+        final Flasher.Partition part = targets.get(0);
+        final String targetNames = Flasher.targetNames(targets);
+        long totalBackup = 0;
+        for (Flasher.Partition tp : targets) {
+            if (tp.sizeBytes > 0) totalBackup += tp.sizeBytes;
+        }
         if ("mismatch".equals(verdict.kind)) {
             String msg = s("rom_flash_verify_blocked", verdict.detail);
             flashLogLine(msg);
@@ -3019,10 +3099,10 @@ public class MainActivity extends Activity {
                     .show();
             return;
         }
-        if (part.sizeBytes > 0 && freeBytes >= 0
-                && freeBytes < part.sizeBytes) {
-            String msg = s("rom_flash_no_backup_space", part.display(),
-                    Updater.formatBytes(part.sizeBytes),
+        if (totalBackup > 0 && freeBytes >= 0
+                && freeBytes < totalBackup) {
+            String msg = s("rom_flash_no_backup_space", targetNames,
+                    Updater.formatBytes(totalBackup),
                     Updater.formatBytes(freeBytes));
             flashLogLine(msg);
             if (flashStatus != null) {
@@ -3039,7 +3119,22 @@ public class MainActivity extends Activity {
         StringBuilder body = new StringBuilder(s(
                 "rom_flash_confirm_body", flashFileName,
                 Updater.formatBytes(flashFile.length()),
-                part.display(), part.display()));
+                targetNames, targetNames));
+        // Slot warning: inactive slot / both slots (v0.3.7).
+        String curSlot = flashDevice == null ? "" : flashDevice.slot;
+        boolean touchesInactive = false;
+        for (Flasher.Partition tp : targets) {
+            if (!tp.slot.isEmpty() && !tp.slot.equals(curSlot)) {
+                touchesInactive = true;
+            }
+        }
+        if (targets.size() > 1) {
+            body.append("\n\n").append(s("rom_flash_slot_both_warn",
+                    curSlot.isEmpty() ? "?" : curSlot));
+        } else if (touchesInactive) {
+            body.append("\n\n").append(s("rom_flash_slot_inactive_warn",
+                    targetNames, curSlot.isEmpty() ? "?" : curSlot));
+        }
         body.append("\n\n").append(s("verified".equals(verdict.kind)
                 ? "rom_flash_verify_ok" : "rom_flash_verify_cannot"));
         String magic = Flasher.imgMagic(flashFile);
@@ -3056,7 +3151,7 @@ public class MainActivity extends Activity {
         final boolean cannotVerify = !"verified".equals(verdict.kind);
         AlertDialog.Builder b = new AlertDialog.Builder(this)
                 .setTitle(danger
-                        ? s("rom_flash_danger_title", part.display())
+                        ? s("rom_flash_danger_title", targetNames)
                         : s("rom_flash_confirm_title"))
                 .setNegativeButton(s("rom_cancel"), null)
                 .setPositiveButton(s("rom_flash_button"),
@@ -3081,12 +3176,12 @@ public class MainActivity extends Activity {
                                                 android.content
                                                         .DialogInterface d2,
                                                 int w2) {
-                                            runFlash(part);
+                                            runFlash(targets);
                                         }
                                     })
                                     .show();
                         } else {
-                            runFlash(part);
+                            runFlash(targets);
                         }
                     }
                 });
@@ -3095,7 +3190,7 @@ public class MainActivity extends Activity {
             box.setOrientation(LinearLayout.VERTICAL);
             box.setPadding(dp(20), dp(8), dp(20), 0);
             TextView tv = text(body.toString() + "\n\n"
-                    + s("rom_flash_danger_body", part.display()),
+                    + s("rom_flash_danger_body", targetNames),
                     14, TEXT, false);
             box.addView(tv);
             final EditText input = new EditText(this);
@@ -3130,6 +3225,10 @@ public class MainActivity extends Activity {
     }
 
     private Flasher.Progress flashProgress() {
+        return flashProgress("");
+    }
+
+    private Flasher.Progress flashProgress(final String targetLabel) {
         return new Flasher.Progress() {
             @Override public void onProgress(final String phase,
                     final long done, final long total) {
@@ -3147,7 +3246,9 @@ public class MainActivity extends Activity {
                                         : "rom_flash_phase_flash");
                         if (flashStatus != null) {
                             flashStatus.setTextColor(GOLD);
-                            flashStatus.setText(s("rom_flash_progress",
+                            flashStatus.setText((targetLabel.isEmpty()
+                                    ? "" : targetLabel + " · ")
+                                    + s("rom_flash_progress",
                                     phaseLabel, String.valueOf(pct),
                                     Updater.formatBytes(done),
                                     Updater.formatBytes(total)));
@@ -3161,37 +3262,65 @@ public class MainActivity extends Activity {
         };
     }
 
-    private void runFlash(final Flasher.Partition part) {
-        if (flashBusy || flashFile == null) return;
+    private void runFlash(
+            final java.util.List<Flasher.Partition> targets) {
+        if (flashBusy || flashFile == null || targets.isEmpty()) return;
         flashBusy = true;
         final File img = flashFile;
         final String name = flashFileName;
         new Thread(new Runnable() {
             @Override public void run() {
-                flashLogLine(s("rom_flash_backup_first", part.display()));
-                String backup = Flasher.backupBlocking(part,
-                        flashProgress());
-                if (backup == null) {
-                    flashLogLine(s("rom_flash_backup_failed"));
-                    finishFlash(false, s("rom_flash_backup_failed"));
-                    return;
+                // 1) Backup EVERY target first; any failure aborts
+                // before anything is written.
+                for (Flasher.Partition tp : targets) {
+                    flashLogLine(s("rom_flash_backup_first",
+                            tp.display()));
+                    String backup = Flasher.backupBlocking(tp,
+                            flashProgress(tp.display()));
+                    if (backup == null) {
+                        String msg = s("rom_flash_backup_failed")
+                                + " (" + tp.display() + ")";
+                        flashLogLine(msg);
+                        finishFlash(false, msg);
+                        return;
+                    }
+                    flashLogLine(s("rom_flash_backup_done", backup));
                 }
-                flashLogLine(s("rom_flash_backup_done", backup));
-                flashLogLine(s("rom_flash_writing", part.display()));
-                String err = Flasher.flashBlocking(img,
-                        img.getAbsolutePath(), part, flashProgress());
-                if (err != null) {
-                    String msg = s("rom_flash_failed", err);
-                    flashLogLine(msg);
-                    finishFlash(false, msg);
-                    return;
+                // 2) Flash + verify each target; stop on first failure
+                // and report exactly which slots succeeded/failed.
+                java.util.List<String> done = new java.util.ArrayList<>();
+                for (Flasher.Partition tp : targets) {
+                    flashLogLine(s("rom_flash_writing", tp.display()));
+                    String err = Flasher.flashBlocking(img,
+                            img.getAbsolutePath(), tp,
+                            flashProgress(tp.display()));
+                    if (err != null) {
+                        String msg = s("rom_flash_failed", err)
+                                + " (" + tp.display() + ")"
+                                + (done.isEmpty() ? ""
+                                        : " — OK: " + joinNames(done));
+                        flashLogLine(msg);
+                        finishFlash(false, msg);
+                        return;
+                    }
+                    done.add(tp.display());
+                    flashLogLine(s("rom_flash_verifying")
+                            + " " + tp.display() + " OK");
                 }
-                flashLogLine(s("rom_flash_verifying"));
-                String msg = s("rom_flash_done", part.display());
+                String msg = s("rom_flash_done", joinNames(done));
                 flashLogLine(msg + " (" + name + ")");
                 finishFlash(true, msg);
             }
         }, "sboost-flash").start();
+    }
+
+    private String joinNames(java.util.List<String> names) {
+        StringBuilder sb = new StringBuilder();
+        for (String n : names) {
+            if (sb.length() > 0) sb.append(" + ");
+            sb.append(n);
+        }
+        return sb.toString();
     }
 
     private void finishFlash(final boolean ok, final String msg) {
@@ -3254,6 +3383,10 @@ public class MainActivity extends Activity {
                 Flasher.partitionFromBackupName(backupName);
         if (partName == null) return;
         flashPartition = partName;
+        String bSlot = Flasher.slotFromBackupName(backupName);
+        flashSlotMode = "_a".equals(bSlot) ? Flasher.SLOT_A
+                : "_b".equals(bSlot) ? Flasher.SLOT_B
+                : Flasher.SLOT_CURRENT;
         flashLogLine(s("rom_flash_copying") + " " + backupName);
         new Thread(new Runnable() {
             @Override public void run() {

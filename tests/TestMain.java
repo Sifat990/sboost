@@ -363,6 +363,25 @@ public class TestMain {
         eq(Flasher.classifyZip(null,"assert(getprop(\"ro.product.device\") == \"panther\");",null).kind,"other","zip updater other");
         eq(Flasher.classifyZip(null,null,null).kind,"unknown","zip unknown");
 
+
+        // ---- v0.3.7 slot selection A / B / Both
+        isTrue(dev.isSlotted("recovery"),"recovery slotted");
+        isTrue(!dev.isSlotted("super"),"super not slotted");
+        eq(Flasher.resolveTargets(dev,"recovery",Flasher.SLOT_CURRENT).get(0).display(),"recovery_b","slot current=_b");
+        eq(Flasher.resolveTargets(dev,"recovery",Flasher.SLOT_A).get(0).display(),"recovery_a","slot A");
+        eq(Flasher.resolveTargets(dev,"recovery",Flasher.SLOT_B).get(0).display(),"recovery_b","slot B");
+        isTrue(Flasher.resolveTargets(dev,"recovery",Flasher.SLOT_BOTH).size()==2,"slot both count");
+        eq(Flasher.targetNames(Flasher.resolveTargets(dev,"recovery",Flasher.SLOT_BOTH)),"recovery_a + recovery_b","slot both names A first");
+        eq(Flasher.resolveTargets(dev,"recovery",Flasher.SLOT_A).get(0).sizeBytes,100L,"slot A own size");
+        isTrue(Flasher.resolveTargets(dev,"super",Flasher.SLOT_BOTH).size()==1,"unslotted both=single");
+        eq(Flasher.resolveTargets(dev,"super",Flasher.SLOT_A).get(0).display(),"super","unslotted A=single");
+        isTrue(Flasher.resolveTargets(dev,"boot",Flasher.SLOT_A).isEmpty(),"missing slot A empty");
+        eq(Flasher.resolveTargets(dev,"boot",Flasher.SLOT_BOTH).size(),1,"both with one present");
+        eq(Flasher.slotFromBackupName("recovery_a_20261214-151500.img"),"_a","backup slot a");
+        eq(Flasher.slotFromBackupName("init_boot_b_20261214-151500.img"),"_b","backup slot b");
+        eq(Flasher.slotFromBackupName("modem_20261214-151500.img"),"","backup slot none");
+        eq(Flasher.slotFromBackupName("random.img"),null,"backup slot invalid");
+
         // ---- StorageVolumes
         eq(StorageVolumes.classify(true,false,false,"Internal","/storage/emulated/0"),StorageVolumes.INTERNAL,"vol internal");
         eq(StorageVolumes.classify(false,true,false,null,"/storage/emulated/0"),StorageVolumes.INTERNAL,"vol emulated");

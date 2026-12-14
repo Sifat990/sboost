@@ -340,5 +340,14 @@
   "storage_usb": "পেনড্রাইভ (USB)",
   "storage_other": "এক্সটার্নাল স্টোরেজ",
   "storage_not_mounted": "মাউন্ট করা নেই",
-  "storage_volume_detail": "%s%% · %s ব্যবহার, মোট %s · %s ফাঁকা"
+  "storage_volume_detail": "%s%% · %s ব্যবহার, মোট %s · %s ফাঁকা",
+  "rom_flash_slot_label": "কোন slot-এ ফ্ল্যাশ করবে",
+  "rom_flash_slot_current": "Current (%s)",
+  "rom_flash_slot_a": "Slot A",
+  "rom_flash_slot_b": "Slot B",
+  "rom_flash_slot_both": "Both A+B",
+  "rom_flash_slot_single": "একটাই partition — A/B slot নাই।",
+  "rom_flash_slot_missing": "এই ফোনে %s-এর ওই slot নাই।",
+  "rom_flash_slot_both_warn": "দুই slot-এই ফ্ল্যাশ হবে, A আর B একই থাকবে। ফোন এখন slot %s থেকে বুট হয়।",
+  "rom_flash_slot_inactive_warn": "%s হলো inactive slot। ফোন slot %s থেকে বুট হয়, তাই slot বদল/আপডেটের পরই এটা কাজ করবে।"
 }

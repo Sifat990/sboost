@@ -1,5 +1,21 @@
 # SBoost AI Changelog
 
+## v0.3.7 (2026-12-14) — Flasher slot selection A / B / Both
+- Flasher slot chips: **Current slot** (default), **Slot A**,
+  **Slot B**, **Both A+B**. Partition chips now show the base name;
+  the status line and confirmation dialog list the exact targets
+  (e.g. recovery_a + recovery_b).
+- Both-slots flow backs up EACH target first (separate backup per
+  slot, total backup-space check), then flashes + SHA-256 verifies
+  each with per-slot progress/log. A failure stops the flow and
+  reports which slots succeeded/failed; backups stay for restore.
+- Non-slotted partitions (userdata, metadata, ...) show
+  "Single partition — no A/B slots" and the selector is disabled.
+- Warning when flashing the inactive slot or both slots (phone
+  boots from the current slot). Restore-from-backup targets the
+  slot encoded in the backup file name.
+- NOT device-tested.
+
 ## v0.3.6 (2026-12-14) — Flasher: simpler partition picker
 - Flasher now shows ONLY common partitions (recovery, init_boot,
   boot, vendor_boot, dtbo, vbmeta, vbmeta_system, vbmeta_vendor).

@@ -340,5 +340,14 @@
   "storage_usb": "USB Drive",
   "storage_other": "External storage",
   "storage_not_mounted": "Not mounted",
-  "storage_volume_detail": "%s%% · %s used of %s · %s free"
+  "storage_volume_detail": "%s%% · %s used of %s · %s free",
+  "rom_flash_slot_label": "Flash to slot",
+  "rom_flash_slot_current": "Current (%s)",
+  "rom_flash_slot_a": "Slot A",
+  "rom_flash_slot_b": "Slot B",
+  "rom_flash_slot_both": "Both A+B",
+  "rom_flash_slot_single": "Single partition — no A/B slots.",
+  "rom_flash_slot_missing": "That slot does not exist for %s on this phone.",
+  "rom_flash_slot_both_warn": "Both slots will be flashed, so A and B stay identical. Phone currently boots from slot %s.",
+  "rom_flash_slot_inactive_warn": "%s is the inactive slot. Phone boots from slot %s, so this takes effect only after a slot switch / update."
 }

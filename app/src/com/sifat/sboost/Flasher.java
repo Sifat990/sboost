@@ -54,13 +54,89 @@ public final class Flasher {
         public String display() { return name + slot; }
     }
 
+    // Slot selection modes (v0.3.7): which slot(s) a flash targets.
+    public static final int SLOT_CURRENT = 0;
+    public static final int SLOT_A = 1;
+    public static final int SLOT_B = 2;
+    public static final int SLOT_BOTH = 3;
+
     public static final class Device {
         public String slot = "";
+        /** One entry per base name (current-slot node preferred). */
         public final List<Partition> partitions = new ArrayList<>();
+        /** Every detected node grouped by base name (for A/B choice). */
+        public final java.util.Map<String, List<Partition>> variants =
+                new java.util.LinkedHashMap<>();
         public Partition find(String name) {
             for (Partition p : partitions) if (p.name.equals(name)) return p;
             return null;
         }
+        public List<Partition> variantsOf(String name) {
+            List<Partition> v = variants.get(name);
+            return v == null ? new ArrayList<Partition>() : v;
+        }
+        /** True when this partition exists as _a and/or _b. */
+        public boolean isSlotted(String name) {
+            for (Partition p : variantsOf(name)) {
+                if (!p.slot.isEmpty()) return true;
+            }
+            return false;
+        }
+    }
+
+    /**
+     * Resolve slot mode to exact target partitions, A before B.
+     * Non-slotted partition: always its single node. Requested slot
+     * missing on device: empty list (caller must block).
+     */
+    public static List<Partition> resolveTargets(Device dev, String name,
+            int slotMode) {
+        List<Partition> out = new ArrayList<>();
+        if (dev == null || name == null) return out;
+        List<Partition> vars = dev.variantsOf(name);
+        if (vars.isEmpty()) {
+            Partition single = dev.find(name);
+            if (single != null) out.add(single);
+            return out;
+        }
+        if (!dev.isSlotted(name)) {
+            out.add(vars.get(0));
+            return out;
+        }
+        Partition a = null, b = null, cur = dev.find(name);
+        for (Partition p : vars) {
+            if ("_a".equals(p.slot)) a = p;
+            if ("_b".equals(p.slot)) b = p;
+        }
+        switch (slotMode) {
+            case SLOT_A:
+                if (a != null) out.add(a);
+                break;
+            case SLOT_B:
+                if (b != null) out.add(b);
+                break;
+            case SLOT_BOTH:
+                if (a != null) out.add(a);
+                if (b != null) out.add(b);
+                break;
+            case SLOT_CURRENT:
+            default:
+                if (cur != null) out.add(cur);
+                break;
+        }
+        return out;
+    }
+
+    /** "recovery_a + recovery_b" for dialogs/logs. */
+    public static String targetNames(List<Partition> targets) {
+        StringBuilder sb = new StringBuilder();
+        if (targets != null) {
+            for (Partition p : targets) {
+                if (sb.length() > 0) sb.append(" + ");
+                sb.append(p.display());
+            }
+        }
+        return sb.toString();
     }
 
     private Flasher() {}
@@ -154,6 +230,14 @@ public final class Flasher {
             p.node = "/dev/block/by-name/" + node;
             p.sizeBytes = size;
             p.common = isCommonPartition(base);
+            List<Partition> vars = d.variants.get(base);
+            if (vars == null) {
+                vars = new ArrayList<>();
+                d.variants.put(base, vars);
+            }
+            boolean dup = false;
+            for (Partition q : vars) if (q.slot.equals(slot)) dup = true;
+            if (!dup) vars.add(p);
             Partition existing = byBase.get(base);
             if (existing == null || slotRank(slot, d.slot)
                     < slotRank(existing.slot, d.slot)) {
@@ -284,6 +368,19 @@ public final class Flasher {
             base = base.substring(0, base.length() - 2);
         }
         return isValidPartitionName(base) ? base : null;
+    }
+
+    /** Slot encoded in a backup file name: "_a"/"_b"/"" (or null). */
+    public static String slotFromBackupName(String fileName) {
+        if (partitionFromBackupName(fileName) == null) return null;
+        String stem = fileName.substring(0, fileName.length() - 4);
+        Matcher m = Pattern.compile("^(.+)_\\d{8}-\\d{6}$")
+                .matcher(stem);
+        if (!m.matches()) return null;
+        String base = m.group(1);
+        if (base.endsWith("_a")) return "_a";
+        if (base.endsWith("_b")) return "_b";
+        return "";
     }
 
     /** Blocking: list backup .img names in BACKUP_DIR (newest last). */

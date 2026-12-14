@@ -1,6 +1,6 @@
 {
-  "versionCode": 19,
-  "versionName": "0.3.6",
-  "apkUrl": "https://github.com/Sifat990/sboost/releases/download/v0.3.6/SBoostAI.apk",
-  "notes": "v0.3.6: Flasher simplified - only common partitions shown, other partitions via type-to-search (max 6 results)."
+  "versionCode": 20,
+  "versionName": "0.3.7",
+  "apkUrl": "https://github.com/Sifat990/sboost/releases/download/v0.3.7/SBoostAI.apk",
+  "notes": "v0.3.7: Flasher slot selection - flash to Current slot, Slot A, Slot B, or Both A+B together, with per-slot backup + verify."
 }
