@@ -61,6 +61,10 @@ public final class FxViews {
         public void setPercent(int pct, int color) {
             this.color = color;
             pct = Math.max(0, Math.min(100, pct));
+            // deadband: ignore <2% wobble so the gauge stays stable
+            if (Math.abs(pct - target) < 2 && anim == null) {
+                this.color = color; invalidate(); return;
+            }
             if (pct == target && anim == null) { shown = pct; invalidate(); return; }
             target = pct;
             if (anim != null) anim.cancel();

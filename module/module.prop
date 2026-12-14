@@ -1,7 +1,7 @@
 id=sboost
 name=SBoost AI
-version=v0.3.2
-versionCode=15
+version=v0.3.3
+versionCode=16
 author=Sifat
 description=Custom ROM section (warm) + CPU Frequency Control + Overclock max-lock, smart per-app performance + Game Mode, FPS Lock, RAM Boost, System Apps manager, charging bypass/charge limit, device info, background alerts, ZRAM selector. Free module by Sifat. No thermal disabling, fully reversible.
 updateJson=https://raw.githubusercontent.com/Sifat990/sboost/main/update.json

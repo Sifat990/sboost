@@ -53,7 +53,7 @@ right-to-left. Log output stays English (it is diagnostics). Translations
 are community-quality and not yet native-speaker reviewed — corrections
 are welcome.
 
-## Features (v0.3.2)
+## Features (v0.3.3)
 - **Flasher tab** (Redmi A4 5G / Poco C75 5G "warm" only): pick any
   recovery / init_boot / boot / vendor_boot / dtbo / vbmeta .img file
   yourself - for any custom ROM - and flash it with automatic

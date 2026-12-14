@@ -157,6 +157,7 @@ public class MainActivity extends Activity {
     private long netLastTx = -1;
     private long netLastAtMs = 0;
     private String netSpeedText = "";
+    private double netSmoothDown = -1, netSmoothUp = -1;
     private LinearLayout updateBanner;
 
     private final Runnable dashboardTicker = new Runnable() {
@@ -1056,6 +1057,8 @@ public class MainActivity extends Activity {
         TextView tt = text(title, 13, GOLD, true);
         tt.setPadding(dp(10), 0, 0, 0);
         tt.setLetterSpacing(0.08f);
+        tt.setLines(1);
+        tt.setEllipsize(android.text.TextUtils.TruncateAt.END);
         head.addView(tt);
         c.addView(head);
         return c;
@@ -1064,12 +1067,14 @@ public class MainActivity extends Activity {
     private void addInfoRow(LinearLayout a, LinearLayout b) {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
+        // MATCH_PARENT height: both cards in a row always exactly
+        // equal height, never taller/shorter than the partner.
         LinearLayout.LayoutParams lpA = new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+                0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
         lpA.rightMargin = dp(6);
         a.setLayoutParams(lpA);
         LinearLayout.LayoutParams lpB = new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+                0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
         lpB.leftMargin = dp(6);
         b.setLayoutParams(lpB);
         row.addView(a);
@@ -1077,25 +1082,39 @@ public class MainActivity extends Activity {
         content.addView(row);
     }
 
+
+    /** Fixed line count so live-updating info cards never resize /
+     *  push neighbouring cards around (network jitter fix v0.3.3). */
+    private void stabilizeInfoText(TextView tv, int lines) {
+        tv.setLines(lines);
+        tv.setMinLines(lines);
+        tv.setMaxLines(lines);
+        tv.setEllipsize(android.text.TextUtils.TruncateAt.END);
+    }
+
     private void buildInfoGrid() {
         content.addView(sectionTitle(s("info_section")));
         LinearLayout batt = infoCard(s("info_battery"), "bolt");
         infoBattery = text("—", 15, TEXT, true);
         infoBattery.setPadding(0, dp(8), 0, 0);
+        stabilizeInfoText(infoBattery, 3);
         batt.addView(infoBattery);
         LinearLayout net = infoCard(s("info_network"), "network");
         infoNetwork = text("—", 15, TEXT, true);
         infoNetwork.setPadding(0, dp(8), 0, 0);
+        stabilizeInfoText(infoNetwork, 3);
         net.addView(infoNetwork);
         addInfoRow(batt, net);
 
         LinearLayout therm = infoCard(s("info_thermal"), "thermal");
         infoThermal = text("—", 15, TEXT, true);
         infoThermal.setPadding(0, dp(8), 0, 0);
+        stabilizeInfoText(infoThermal, 3);
         therm.addView(infoThermal);
         LinearLayout dispC = infoCard(s("info_display"), "display");
         infoDisplay = text("—", 15, TEXT, true);
         infoDisplay.setPadding(0, dp(8), 0, 0);
+        stabilizeInfoText(infoDisplay, 3);
         dispC.addView(infoDisplay);
         addInfoRow(therm, dispC);
 
@@ -1205,9 +1224,16 @@ public class MainActivity extends Activity {
                 long up = DeviceInfo.speedBytesPerSec(
                         netLastTx, tx, nowMs - netLastAtMs);
                 if (down >= 0 && up >= 0) {
+                    // EMA smoothing so numbers don't flicker wildly
+                    netSmoothDown = netSmoothDown < 0 ? down
+                            : netSmoothDown * 0.6 + down * 0.4;
+                    netSmoothUp = netSmoothUp < 0 ? up
+                            : netSmoothUp * 0.6 + up * 0.4;
                     netSpeedText = s("net_live_speed",
-                            DeviceInfo.formatSpeed(down),
-                            DeviceInfo.formatSpeed(up));
+                            DeviceInfo.formatSpeed(
+                                    Math.round(netSmoothDown)),
+                            DeviceInfo.formatSpeed(
+                                    Math.round(netSmoothUp)));
                 }
             }
             if (rx >= 0 && tx >= 0) {
@@ -1287,39 +1313,48 @@ public class MainActivity extends Activity {
                     cellular = true;
                 }
             }
-            StringBuilder nb = new StringBuilder();
+            // Exactly 3 lines always (type / detail / live speed)
+            // so the card height never jumps as traffic changes.
+            String typeLine;
+            String detailLine = "—";
             if (wifi) {
-                nb.append(s("net_wifi"));
+                typeLine = s("net_wifi");
+                StringBuilder d = new StringBuilder();
                 if (wifiSpeed > 0) {
-                    nb.append("\n").append(s("net_speed",
+                    d.append(s("net_speed",
                             String.valueOf(wifiSpeed)));
                 }
                 if (wifiRssi > -127 && wifiRssi < 0) {
-                    nb.append("\n").append(s("net_signal",
+                    if (d.length() > 0) d.append(" · ");
+                    d.append(s("net_signal",
                             String.valueOf(wifiRssi),
                             String.valueOf(
                                     DeviceInfo.rssiPercent(wifiRssi))));
                 }
+                if (d.length() > 0) detailLine = d.toString();
             } else if (cellular) {
-                nb.append(s("net_mobile"));
-                if (!mobileType.isEmpty()) {
-                    nb.append("  ").append(mobileType);
-                }
+                typeLine = s("net_mobile")
+                        + (mobileType.isEmpty() ? ""
+                                : "  " + mobileType);
                 if (mobileDbm != Integer.MIN_VALUE) {
-                    nb.append("\n").append(s("net_signal",
+                    detailLine = s("net_signal",
                             String.valueOf(mobileDbm),
                             String.valueOf(
-                                    DeviceInfo.mobilePercent(mobileDbm))));
+                                    DeviceInfo.mobilePercent(mobileDbm)));
                 }
-            } else if (ethernet || !netSpeedText.isEmpty()) {
-                nb.append(s("net_online"));
+            } else if (ethernet || netSmoothDown > 1024
+                    || netSmoothUp > 1024) {
+                typeLine = s("net_online");
+            } else {
+                typeLine = s("net_offline");
             }
-            if (nb.length() > 0) {
-                if (!netSpeedText.isEmpty()) {
-                    nb.append("\n").append(netSpeedText);
-                }
-                netText = nb.toString();
+            if (netSpeedText.isEmpty()) {
+                netSpeedText = s("net_live_speed",
+                        DeviceInfo.formatSpeed(0),
+                        DeviceInfo.formatSpeed(0));
             }
+            netText = typeLine + "\n" + detailLine + "\n"
+                    + netSpeedText;
         } catch (Exception ignored) {}
         infoNetwork.setText(netText);
 

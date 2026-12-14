@@ -1,5 +1,17 @@
 # SBoost AI Changelog
 
+## v0.3.3 (2026-12-14) — Network card jitter fix
+- Network info text used to vary between 1-4 lines as traffic
+  changed (type / link speed / signal / live speed lines appeared
+  and disappeared), so the card row kept growing/shrinking and
+  pushing other cards around.
+- Network text is now exactly 3 lines always (type / detail /
+  live speed, speed shown even when idle at 0 B/s), live speed is
+  EMA-smoothed, and all four info cards (battery, network,
+  thermal, display) reserve a fixed 3 lines with ellipsize, so
+  the grid never resizes.
+- NOT device-tested.
+
 ## v0.3.2 (2026-12-14) — Flasher only, catalog removed
 - **ROM catalog list removed** (user correction: no list needed).
   The tab is now **Flasher**: pick any .img (recovery / init_boot /

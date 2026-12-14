@@ -1,6 +1,6 @@
 {
-  "versionCode": 15,
-  "versionName": "0.3.2",
-  "apkUrl": "https://github.com/Sifat990/sboost/releases/download/v0.3.2/SBoostAI.apk",
-  "notes": "v0.3.2: Flasher tab only - ROM catalog list removed. Pick any recovery/init_boot/boot .img or ROM zip yourself and flash with automatic backup, live progress and verify. Redmi A4 5G / Poco C75 5G (warm)."
+  "versionCode": 16,
+  "versionName": "0.3.3",
+  "apkUrl": "https://github.com/Sifat990/sboost/releases/download/v0.3.3/SBoostAI.apk",
+  "notes": "v0.3.3: Network card jitter fixed - info cards keep a stable height, live speed always shown and smoothed. Built-in Flasher for Redmi A4 5G (warm)."
 }
