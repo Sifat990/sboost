@@ -50,26 +50,28 @@
       "status": "untested",
       "size": "1.6 GB",
       "type": "rom",
-      "notes": "Unofficial initial build, updated 24/11/26. NOT TESTED - flash at your own risk, keep a full backup. Fixes WhatsApp audio, fingerprint and Bluetooth per the release post. ROM and recovery are on DevUploads (captcha may block in-app download - use the Browser button then). init_boot and GApps are mirrored in Drive.",
-      "notesBn": "Unofficial initial build, আপডেট 24/11/26। টেস্ট করা হয়নি - নিজের ঝুঁকিতে ফ্ল্যাশ করো, আগে full backup রাখো। রিলিজ পোস্ট অনুযায়ী WhatsApp audio, fingerprint ও Bluetooth fix আছে। ROM ও recovery DevUploads-এ (captcha থাকলে অ্যাপের ভিতরে ডাউনলোড আটকাতে পারে - তখন Browser বাটন ব্যবহার করো)। init_boot ও GApps Drive-এ mirror করা আছে।",
+      "notes": "Unofficial initial build, updated 24/11/26. NOT TESTED - flash at your own risk, keep a full backup. Fixes WhatsApp audio, fingerprint and Bluetooth per the release post. All files mirrored in Drive for direct in-app download (original source: DevUploads).",
+      "notesBn": "Unofficial initial build, আপডেট 24/11/26। টেস্ট করা হয়নি - নিজের ঝুঁকিতে ফ্ল্যাশ করো, আগে full backup রাখো। রিলিজ পোস্ট অনুযায়ী WhatsApp audio, fingerprint ও Bluetooth fix আছে। সব ফাইল Drive-এ mirror করা, অ্যাপের ভিতর থেকে সরাসরি ডাউনলোড হবে (মূল সোর্স: DevUploads)।",
       "files": [
         {
-          "label": "Evolution X ROM zip",
+          "label": "Evolution X ROM zip (Drive mirror)",
           "kind": "rom",
           "size": "1.6 GB",
           "fileName": "EvolutionX-17.0-20261121-warm-12.4-Vanilla-Unofficial.zip",
-          "url": "https://devuploads.com/cni6bjp19ljw",
-          "pageUrl": "https://devuploads.com/cni6bjp19ljw",
-          "direct": true
+          "url": "https://drive.google.com/uc?export=download&confirm=t&id=1HrS1Fb7MjEBZHULzvwshM_944b4ZxF4q",
+          "pageUrl": "https://drive.google.com/file/d/1HrS1Fb7MjEBZHULzvwshM_944b4ZxF4q/view?usp=sharing",
+          "direct": true,
+          "sourceUrl": "https://devuploads.com/cni6bjp19ljw"
         },
         {
-          "label": "Recovery img",
+          "label": "Recovery img (Drive mirror)",
           "kind": "recovery",
           "size": "100 MB",
           "fileName": "recovery.img",
-          "url": "https://devuploads.com/ta6hl99wgwlt",
-          "pageUrl": "https://devuploads.com/ta6hl99wgwlt",
-          "direct": true
+          "url": "https://drive.google.com/uc?export=download&confirm=t&id=1DHkeQ4DgIGbJy9yr8MuZ5KwrEU8cgV47",
+          "pageUrl": "https://drive.google.com/file/d/1DHkeQ4DgIGbJy9yr8MuZ5KwrEU8cgV47/view?usp=sharing",
+          "direct": true,
+          "sourceUrl": "https://devuploads.com/ta6hl99wgwlt"
         },
         {
           "label": "init_boot img (Drive mirror)",
