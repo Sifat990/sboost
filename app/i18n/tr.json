@@ -349,5 +349,16 @@
   "rom_flash_slot_single": "Single partition — no A/B slots.",
   "rom_flash_slot_missing": "That slot does not exist for %s on this phone.",
   "rom_flash_slot_both_warn": "Both slots will be flashed, so A and B stay identical. Phone currently boots from slot %s.",
-  "rom_flash_slot_inactive_warn": "%s is the inactive slot. Phone boots from slot %s, so this takes effect only after a slot switch / update."
+  "rom_flash_slot_inactive_warn": "%s is the inactive slot. Phone boots from slot %s, so this takes effect only after a slot switch / update.",
+  "notif_title": "Notifications",
+  "notif_empty": "No announcements yet. New messages from Sifat will appear here.",
+  "notif_new": "NEW",
+  "notif_back": "← Back",
+  "notif_tap_open": "Tap to open ↗",
+  "notif_update_title": "Update available: v%s",
+  "notif_update_body": "A new SBoost AI version is ready. Tap to download and install it.",
+  "notif_watcher_title": "⚠️ Watcher stopped — tap for fix",
+  "notif_watcher_body": "If the chip shows \"Watcher stopped\", go to the Settings tab → Restart watcher → the Dashboard chip should turn green \"Watcher running\". If it is still stopped, open Settings → View log and send a screenshot to the developer. Tap this card to open Settings.",
+  "notif_guide_title": "📌 Watcher stopped? Fix it in 1 minute / Watcher বন্ধ? ১ মিনিটে ঠিক করো",
+  "notif_guide_body": "EN: If the chip shows \"Watcher stopped\", go to the Settings tab → Restart watcher → the Dashboard chip should turn green \"Watcher running\". If it is still stopped, open Settings → View log and send a screenshot to the developer.\n\nBN: Chip-এ \"Watcher stopped\" দেখালে Settings ট্যাবে যাও → Restart watcher চাপ দাও → Dashboard-এর chip সবুজ \"Watcher running\" হওয়ার কথা। তাও stopped থাকলে Settings → View log খুলে ডেভেলপারকে স্ক্রিনশট পাঠাও।"
 }

@@ -1,5 +1,24 @@
 # SBoost AI Changelog
 
+## v0.3.8 (2026-12-14) — Notification bell + announcements
+- **Bell icon in the header**, always visible, with a red unread
+  badge. Tap opens the Notifications screen (newest first, tap a
+  card with a link to open it; opening marks everything read).
+- Announcements are **pull-based** (no push server): Sifat publishes
+  by editing `announcements.json` in this repo; every app fetches it
+  on start and at most every 30 minutes while open (jsDelivr -> raw
+  GitHub), caches the last good copy for offline.
+- The bilingual **Watcher-stopped fix guide is permanently pinned**
+  at the top of the Notifications list — always shown, never removed
+  by mark-all-read, whatever the watcher state.
+- **Dynamic Watcher-stopped alert**: when the module is installed but
+  the watcher is not running, the bell badge counts it and a pinned
+  "Watcher stopped — tap for fix" card shows the fix steps; it
+  disappears by itself when the watcher runs again.
+- A new available version also appears as a notification entry
+  (tap goes to the update download).
+- NOT device-tested.
+
 ## v0.3.7 (2026-12-14) — Flasher slot selection A / B / Both
 - Flasher slot chips: **Current slot** (default), **Slot A**,
   **Slot B**, **Both A+B**. Partition chips now show the base name;

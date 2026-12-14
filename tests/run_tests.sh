@@ -44,6 +44,7 @@ javac -encoding UTF-8 -d "$OUT" "$OUT/stub/android/util/Base64.java" \
   app/src/com/sifat/sboost/RomInfo.java \
   app/src/com/sifat/sboost/SystemApps.java \
   app/src/com/sifat/sboost/CpuControl.java \
+  app/src/com/sifat/sboost/Announcements.java \
   tests/TestMain.java
 java -cp "$OUT" TestMain
 

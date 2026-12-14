@@ -75,6 +75,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -163,11 +164,18 @@ public class MainActivity extends Activity {
     private String netSpeedText = "";
     private double netSmoothDown = -1, netSmoothUp = -1;
     private LinearLayout updateBanner;
+    // announcements bell (v0.3.8)
+    private TextView bellBadge;
+    private List<Announcements.Item> announcements = new ArrayList<>();
+    private Updater.UpdateInfo pendingUpdate;
+    private boolean showingNotifications = false;
+    private boolean watcherKnown = false;
 
     private final Runnable dashboardTicker = new Runnable() {
         @Override public void run() {
             if (currentTab == 0) refreshStatus(false);
             if (currentTab == 3) refreshBackgroundList();
+            maybeFetchAnnouncements(false);
             ui.postDelayed(this, 2000);
         }
     };
@@ -188,6 +196,8 @@ public class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
         buildShell();
         loadConfigThenShow();
+        loadAnnouncementsFromCache();
+        maybeFetchAnnouncements(false);
         maybeSilentUpdateCheck();
     }
 
@@ -346,6 +356,40 @@ public class MainActivity extends Activity {
                 12, GOLD, false));
         heroTop.addView(titles, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        // notification bell with unread badge (v0.3.8)
+        FrameLayout bellFrame = new FrameLayout(this);
+        GradientDrawable bellBg = new GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{Color.rgb(64, 49, 20), Color.rgb(38, 29, 12)});
+        bellBg.setCornerRadius(dp(14));
+        bellBg.setStroke(dp(1), Color.rgb(120, 92, 36));
+        bellFrame.setBackground(bellBg);
+        ImageView bell = new ImageView(this);
+        bell.setImageResource(R.drawable.ic_bell);
+        bell.setColorFilter(GOLD);
+        bell.setPadding(dp(10), dp(10), dp(10), dp(10));
+        bell.setContentDescription(s("notif_title"));
+        bellFrame.addView(bell, new FrameLayout.LayoutParams(
+                dp(44), dp(44)));
+        bellBadge = text("", 10, Color.WHITE, true);
+        bellBadge.setGravity(Gravity.CENTER);
+        GradientDrawable badgeBg = new GradientDrawable();
+        badgeBg.setShape(GradientDrawable.OVAL);
+        badgeBg.setColor(Color.rgb(224, 49, 49));
+        bellBadge.setBackground(badgeBg);
+        bellBadge.setVisibility(View.GONE);
+        FrameLayout.LayoutParams badgeLp = new FrameLayout.LayoutParams(
+                dp(18), dp(18), Gravity.TOP | Gravity.END);
+        badgeLp.topMargin = dp(2);
+        badgeLp.rightMargin = dp(2);
+        bellFrame.addView(bellBadge, badgeLp);
+        bellFrame.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { showNotifications(); }
+        });
+        LinearLayout.LayoutParams bellLp = new LinearLayout.LayoutParams(
+                dp(44), dp(44));
+        bellLp.rightMargin = dp(10);
+        heroTop.addView(bellFrame, bellLp);
         LinearLayout romBadge = new LinearLayout(this);
         romBadge.setOrientation(LinearLayout.HORIZONTAL);
         romBadge.setGravity(Gravity.CENTER_VERTICAL);
@@ -496,6 +540,7 @@ public class MainActivity extends Activity {
     }
 
     private void showTab(int idx) {
+        showingNotifications = false;
         currentTab = idx;
         paintTabs();
         content.removeAllViews();
@@ -661,6 +706,7 @@ public class MainActivity extends Activity {
         chargeNode = "";
         chargeState = "";
         if (out == null) return;
+        watcherKnown = true;
         for (String raw : out.split("\n")) {
             String line = raw.trim();
             if (line.equals("0")) rootOk = true;
@@ -781,6 +827,7 @@ public class MainActivity extends Activity {
                                        : Color.rgb(110, 84, 32));
             statusChips[i].setBackground(g);
         }
+        updateBellBadge();
     }
 
     // ------------------------------------------------------------ dashboard
@@ -3711,11 +3758,241 @@ public class MainActivity extends Activity {
                 final Updater.UpdateInfo info = Updater.checkBlocking();
                 if (info.checked && info.updateAvailable) {
                     ui.post(new Runnable() {
-                        @Override public void run() { showUpdateBanner(info); }
+                        @Override public void run() {
+                            pendingUpdate = info;
+                            updateBellBadge();
+                            showUpdateBanner(info);
+                        }
                     });
                 }
             }
         });
+    }
+
+    // ------------------------------------------ announcements (v0.3.8)
+    // Pull-based: Sifat edits announcements.json in the GitHub repo and
+    // every app picks it up on its next check (app start, then at most
+    // every 30 min while open). Last good copy is cached for offline.
+    private SharedPreferences annPrefs() {
+        return getSharedPreferences("sboost", MODE_PRIVATE);
+    }
+
+    private Set<String> annReadIds() {
+        return Announcements.parseReadIds(
+                annPrefs().getString("ann_read_ids", ""));
+    }
+
+    private void loadAnnouncementsFromCache() {
+        announcements = Announcements.parse(
+                annPrefs().getString("ann_cache", ""));
+        updateBellBadge();
+    }
+
+    private void maybeFetchAnnouncements(boolean force) {
+        SharedPreferences prefs = annPrefs();
+        long last = prefs.getLong("ann_last_fetch", 0);
+        if (!force && !Announcements.fetchDue(last,
+                System.currentTimeMillis())) return;
+        prefs.edit().putLong("ann_last_fetch",
+                System.currentTimeMillis()).apply();
+        bg.execute(new Runnable() {
+            @Override public void run() {
+                for (String url : Announcements.URLS) {
+                    String body = httpGetText(url);
+                    if (body == null) continue;
+                    List<Announcements.Item> items =
+                            Announcements.parse(body);
+                    if (items.isEmpty()) continue;
+                    annPrefs().edit().putString("ann_cache", body).apply();
+                    ui.post(new Runnable() {
+                        @Override public void run() {
+                            announcements = items;
+                            updateBellBadge();
+                            if (showingNotifications) showNotifications();
+                        }
+                    });
+                    return;
+                }
+            }
+        });
+    }
+
+    private static String httpGetText(String urlStr) {
+        java.net.HttpURLConnection conn = null;
+        try {
+            conn = (java.net.HttpURLConnection)
+                    new java.net.URL(urlStr).openConnection();
+            conn.setConnectTimeout(8000);
+            conn.setReadTimeout(8000);
+            conn.setRequestProperty("User-Agent", "SBoostAI-Android");
+            if (conn.getResponseCode() != 200) return null;
+            StringBuilder sb = new StringBuilder();
+            java.io.BufferedReader br = new java.io.BufferedReader(
+                    new java.io.InputStreamReader(
+                            conn.getInputStream(), "UTF-8"));
+            char[] buf = new char[4096];
+            int n;
+            while ((n = br.read(buf)) != -1) sb.append(buf, 0, n);
+            br.close();
+            return sb.toString();
+        } catch (Exception e) {
+            return null;
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
+    }
+
+    private int bellUnreadCount() {
+        Set<String> read = annReadIds();
+        int n = Announcements.unreadCount(announcements, read);
+        if (pendingUpdate != null && pendingUpdate.updateAvailable
+                && !read.contains(Announcements.updateEntryId(
+                        pendingUpdate.latestVersionCode))) n++;
+        if (watcherAlertActive()) n++;
+        return n;
+    }
+
+    /** Dynamic alert: module installed but watcher not running. */
+    private boolean watcherAlertActive() {
+        return watcherKnown && modulePresent && !moduleDisabled
+                && !watcherRunning;
+    }
+
+    private void updateBellBadge() {
+        if (bellBadge == null) return;
+        int n = bellUnreadCount();
+        if (n > 0) {
+            bellBadge.setText(n > 9 ? "9+" : String.valueOf(n));
+            bellBadge.setVisibility(View.VISIBLE);
+        } else {
+            bellBadge.setVisibility(View.GONE);
+        }
+    }
+
+    private void showNotifications() {
+        showingNotifications = true;
+        paintTabs();
+        content.removeAllViews();
+        Set<String> readBefore = annReadIds();
+        content.addView(sectionTitle(s("notif_title")));
+        Button back = actionButton(s("notif_back"));
+        back.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { showTab(currentTab); }
+        });
+        content.addView(back);
+
+        boolean any = true;
+        // PERMANENT pinned guide (user order): always in the list,
+        // never removed by mark-all-read, whatever the watcher state.
+        {
+            LinearLayout c = card();
+            c.addView(notifTitleRow(s("notif_guide_title"), false));
+            TextView b = text(s("notif_guide_body"), 13, MUTED, false);
+            b.setPadding(0, dp(6), 0, 0);
+            c.addView(b);
+            c.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) { showTab(5); }
+            });
+            content.addView(c);
+        }
+        // pinned dynamic alert: watcher stopped (disappears when running)
+        if (watcherAlertActive()) {
+            any = true;
+            LinearLayout c = card();
+            c.addView(notifTitleRow(s("notif_watcher_title"), true));
+            TextView b = text(s("notif_watcher_body"), 13, MUTED, false);
+            b.setPadding(0, dp(6), 0, 0);
+            c.addView(b);
+            c.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) { showTab(5); }
+            });
+            content.addView(c);
+        }
+        // automatic new-version entry
+        if (pendingUpdate != null && pendingUpdate.updateAvailable) {
+            any = true;
+            boolean isNew = !readBefore.contains(
+                    Announcements.updateEntryId(
+                            pendingUpdate.latestVersionCode));
+            LinearLayout c = card();
+            c.addView(notifTitleRow(
+                    s("notif_update_title",
+                            pendingUpdate.latestVersionName), isNew));
+            String body = pendingUpdate.notes.isEmpty()
+                    ? s("notif_update_body") : pendingUpdate.notes;
+            TextView b = text(body, 13, MUTED, false);
+            b.setPadding(0, dp(6), 0, 0);
+            c.addView(b);
+            final Updater.UpdateInfo info = pendingUpdate;
+            c.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    showUpdateBanner(info);
+                    showTab(0);
+                }
+            });
+            content.addView(c);
+        }
+        for (final Announcements.Item it : announcements) {
+            any = true;
+            LinearLayout c = card();
+            c.addView(notifTitleRow(it.title, !readBefore.contains(it.id)));
+            if (!it.date.isEmpty()) {
+                TextView d = text(it.date, 11, GOLD, true);
+                d.setPadding(0, dp(4), 0, 0);
+                c.addView(d);
+            }
+            if (!it.body.isEmpty()) {
+                TextView b = text(it.body, 13, MUTED, false);
+                b.setPadding(0, dp(6), 0, 0);
+                c.addView(b);
+            }
+            if (!it.url.isEmpty()) {
+                TextView link = text(s("notif_tap_open"), 12, ACCENT, true);
+                link.setPadding(0, dp(8), 0, 0);
+                c.addView(link);
+                c.setOnClickListener(new View.OnClickListener() {
+                    @Override public void onClick(View v) {
+                        openUrl(it.url);
+                    }
+                });
+            }
+            content.addView(c);
+        }
+        if (!any) {
+            LinearLayout c = card();
+            c.addView(text(s("notif_empty"), 14, MUTED, false));
+            content.addView(c);
+        }
+        // opening the screen marks everything read
+        Set<String> read = annReadIds();
+        for (Announcements.Item it : announcements) read.add(it.id);
+        if (pendingUpdate != null && pendingUpdate.updateAvailable) {
+            read.add(Announcements.updateEntryId(
+                    pendingUpdate.latestVersionCode));
+        }
+        annPrefs().edit().putString("ann_read_ids",
+                Announcements.serializeReadIds(read)).apply();
+        updateBellBadge();
+        maybeFetchAnnouncements(false);
+    }
+
+    private LinearLayout notifTitleRow(String title, boolean isNew) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.addView(text(title, 15, TEXT, true),
+                new LinearLayout.LayoutParams(0,
+                        ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        if (isNew) {
+            TextView chip = text(s("notif_new"), 10, Color.WHITE, true);
+            chip.setPadding(dp(8), dp(3), dp(8), dp(3));
+            GradientDrawable g = new GradientDrawable();
+            g.setCornerRadius(dp(10));
+            g.setColor(Color.rgb(224, 49, 49));
+            chip.setBackground(g);
+            row.addView(chip);
+        }
+        return row;
     }
 
     private final AtomicBoolean updateCancel = new AtomicBoolean(false);
@@ -3859,6 +4136,8 @@ public class MainActivity extends Activity {
             return;
         }
         if (info.updateAvailable) {
+            pendingUpdate = info;
+            updateBellBadge();
             status.setText(s("update_available", info.latestVersionName)
                     + (info.notes.isEmpty() ? "" : "\n" + info.notes));
             showUpdateBanner(info);

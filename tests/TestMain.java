@@ -392,6 +392,29 @@ public class TestMain {
         eq(StorageVolumes.smoothPercent(-1f,50),50f,"vol smooth init");
         isTrue(StorageVolumes.smoothPercent(50f,100)>50f && StorageVolumes.smoothPercent(50f,100)<100f,"vol smooth step");
         eq(StorageVolumes.signature(new String[]{"a:mounted","b:unmounted"}),"a:mounted|b:unmounted|","vol signature");
+        // ---- v0.3.8 announcements parse / unread
+        java.util.List<Announcements.Item> ann = Announcements.parse(
+            "{\"announcements\":[{\"id\":\"a1\",\"date\":\"2026-12-10\","
+            + "\"title\":\"Old\",\"body\":\"hi\",\"url\":\"https://t.me/x\"},"
+            + "{\"id\":\"a2\",\"date\":\"2026-12-14\",\"title\":\"New \\u09ac\\u09be\\u0982\\u09b2\\u09be\","
+            + "\"body\":\"line1\\nline2 \\\"quoted\\\" } brace\",\"url\":\"\"}]}");
+        eq(ann.size(),2,"ann parse count");
+        eq(ann.get(0).id,"a2","ann newest first");
+        eq(ann.get(0).body,"line1\nline2 \"quoted\" } brace","ann unescape");
+        isTrue(ann.get(0).title.startsWith("New "),"ann unicode title");
+        eq(ann.get(1).url,"https://t.me/x","ann url");
+        eq(Announcements.parse(null).size(),0,"ann null");
+        eq(Announcements.parse("not json").size(),0,"ann junk");
+        eq(Announcements.parse("{\"announcements\":[]}").size(),0,"ann empty");
+        eq(Announcements.parse("{\"announcements\":[{\"title\":\"no id\"}]}").size(),0,"ann no id skipped");
+        java.util.Set<String> read = Announcements.parseReadIds("a1, update-21");
+        eq(Announcements.unreadCount(ann,read),1,"ann unread");
+        eq(Announcements.serializeReadIds(read),"a1,update-21","ann read roundtrip");
+        eq(Announcements.parseReadIds("").size(),0,"ann read empty");
+        isTrue(Announcements.fetchDue(0, Announcements.FETCH_INTERVAL_MS),"ann fetch due");
+        isTrue(!Announcements.fetchDue(1000, 2000),"ann fetch throttled");
+        eq(Announcements.updateEntryId(21),"update-21","ann update id");
+
         System.out.println("TESTS: "+pass+" pass, "+fail+" fail");
         if(fail>0) System.exit(1);
     }

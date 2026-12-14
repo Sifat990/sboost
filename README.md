@@ -53,7 +53,28 @@ right-to-left. Log output stays English (it is diagnostics). Translations
 are community-quality and not yet native-speaker reviewed — corrections
 are welcome.
 
-## Features (v0.3.7)
+## Publishing an announcement (for Sifat)
+
+There is no push server. To notify **all** SBoost AI users:
+
+1. Edit `announcements.json` in this repo: add a new object at the
+   **top** of the `announcements` list with a unique `id` (never
+   reuse an old one), today's `date` (`yyyy-MM-dd`), `title`, `body`
+   and an optional `url` (tap opens it).
+2. Commit and push to `main`. (Or just tell Muse the text — Muse
+   edits and pushes it.)
+3. Every app fetches the file on start and at most every 30 minutes
+   while open (jsDelivr CDN, then raw GitHub), so users see the bell
+   badge within that window — it is **not instant push**, and a user
+   who never opens the app sees nothing until they do. The last good
+   copy is cached on the phone, so announcements still show offline.
+
+## Features (v0.3.8)
+- **Notification bell + announcements** (v0.3.8) — bell icon in the
+  header with a red unread badge; tap for the Notifications screen.
+  Announcements from Sifat reach every user (see "Publishing an
+  announcement" below). A stopped watcher shows a pinned fix card,
+  and a new available version appears as a notification too.
 - **Storage: all volumes** (v0.3.5) — internal ring plus SD card and
   USB pendrive (OTG) rows with live usage % bars; plug/unplug appears
   without restarting the app.

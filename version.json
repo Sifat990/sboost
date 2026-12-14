@@ -1,6 +1,6 @@
 {
-  "versionCode": 20,
-  "versionName": "0.3.7",
-  "apkUrl": "https://github.com/Sifat990/sboost/releases/download/v0.3.7/SBoostAI.apk",
-  "notes": "v0.3.7: Flasher slot selection - flash to Current slot, Slot A, Slot B, or Both A+B together, with per-slot backup + verify."
+  "versionCode": 21,
+  "versionName": "0.3.8",
+  "apkUrl": "https://github.com/Sifat990/sboost/releases/download/v0.3.8/SBoostAI.apk",
+  "notes": "v0.3.8: Notification bell in the header - announcements from Sifat to all users, unread badge, plus a Watcher-stopped fix alert."
 }
