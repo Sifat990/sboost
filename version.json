@@ -1,6 +1,6 @@
 {
-  "versionCode": 12,
-  "versionName": "0.2.1",
-  "apkUrl": "https://github.com/Sifat990/sboost/releases/download/v0.2.1/SBoostAI.apk",
-  "notes": "v0.2.1: real in-app update download with progress bar, percentage, MB and live speed, then root install. Live max-lock indicator under the Overclock toggle (per-cluster MHz, scaling max vs kernel max, updates every second)."
+  "versionCode": 13,
+  "versionName": "0.3.0",
+  "apkUrl": "https://github.com/Sifat990/sboost/releases/download/v0.3.0/SBoostAI.apk",
+  "notes": "v0.3.0: Custom ROM section for Redmi A4 5G / Poco C75 5G (warm) - MistOS 5.2 (tested), Evolution X 17.0 (untested, warning), TWRP 3.7.1. In-app downloads with progress/speed, flash guide, reboot to recovery/fastboot. ROM list updates from GitHub roms.json without an app update. Language section unchanged (12 languages)."
 }

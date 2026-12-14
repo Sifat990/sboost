@@ -1,5 +1,29 @@
 # SBoost AI Changelog
 
+## v0.3.0 (2026-12-14) — Custom ROM section (warm)
+- **New ROM tab**: custom ROMs for Redmi A4 5G / Poco C75 5G (warm)
+  inside SBoost - no separate Flasher app needed. Catalog: MistOS 5.2
+  (Android 17, tested daily by Sifat), Evolution X 17.0 (unofficial
+  initial build, NOT TESTED - red warning badge), TWRP 3.7.1 recovery
+  (cannot decrypt Android 17 internal storage - flash from SD/OTG).
+- **Remote catalog**: `roms.json` in this repo (jsDelivr -> raw
+  fallback, bundled assets copy offline) - new ROMs can be added
+  without an app update.
+- **In-app downloads** per file reusing the v0.2.1 downloader:
+  progress bar, percentage, MB/GB, live speed, cancel, clear errors.
+  Zip PK-header verified; HTML captcha pages (e.g. DevUploads) are
+  rejected with a "download via Browser" message, never saved as a
+  flashable file. Files land in `Download/SBoost/ROMs/`.
+- **Flash guide** per ROM + Reboot to Recovery / Fastboot buttons
+  (confirmation dialog, root). Honest boundary stated in-app: SBoost
+  does not auto-flash from running Android.
+- **Device safety**: non-warm phones see a warning and download/reboot
+  actions are disabled.
+- Language section unchanged; ROM tab text is in the same 12-language
+  i18n system (Bengali translated, others English for now).
+- Safety defaults unchanged: ZRAM opt-in, thermal untouched, no
+  overcurrent, protected system apps have no disable button.
+
 ## v0.2.1 (2026-12-14) — In-app updater + live max-lock indicator
 - **Real in-app update**: tapping Download now downloads the APK inside
   the app (redirects followed) with a progress bar, percentage,

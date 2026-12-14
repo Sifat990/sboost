@@ -25,8 +25,8 @@ import java.net.URL;
  */
 public final class Updater {
 
-    public static final int CURRENT_VERSION_CODE = 12;
-    public static final String CURRENT_VERSION_NAME = "0.2.1";
+    public static final int CURRENT_VERSION_CODE = 13;
+    public static final String CURRENT_VERSION_NAME = "0.3.0";
 
     private static final String[] VERSION_URLS = {
             "https://cdn.jsdelivr.net/gh/Sifat990/sboost@main/version.json",
@@ -138,8 +138,12 @@ public final class Updater {
         if (bytes < 1024 * 1024) {
             return String.format(java.util.Locale.ROOT, "%.0f KB", bytes / 1024.0);
         }
-        return String.format(java.util.Locale.ROOT, "%.2f MB",
-                bytes / (1024.0 * 1024.0));
+        if (bytes < 1024L * 1024 * 1024) {
+            return String.format(java.util.Locale.ROOT, "%.2f MB",
+                    bytes / (1024.0 * 1024.0));
+        }
+        return String.format(java.util.Locale.ROOT, "%.2f GB",
+                bytes / (1024.0 * 1024.0 * 1024.0));
     }
 
     public static String formatSpeed(long bps) {
@@ -159,6 +163,17 @@ public final class Updater {
      */
     public static String downloadBlocking(String urlStr, File dest,
             ProgressListener progress, AtomicBoolean cancel) {
+        return downloadBlocking(urlStr, dest, progress, cancel, true);
+    }
+
+    /**
+     * verifyZip: require PK zip header (APK/ROM/GApps zips). For .img
+     * files pass false; an HTML page (captcha/login wall) is still
+     * rejected so a web page is never saved as a flashable file.
+     */
+    public static String downloadBlocking(String urlStr, File dest,
+            ProgressListener progress, AtomicBoolean cancel,
+            boolean verifyZip) {
         HttpURLConnection conn = null;
         try {
             String current = urlStr;
@@ -211,15 +226,18 @@ public final class Updater {
                     return "Incomplete: " + formatBytes(done) + " of "
                             + formatBytes(total);
                 }
-                // APK is a zip: must start with PK\x03\x04
+                // zips must start with PK\x03\x04; HTML (captcha page)
+                // must never be saved as a flashable file
                 FileInputStream head = new FileInputStream(tmp);
                 byte[] magic = new byte[4];
                 int got = head.read(magic);
                 head.close();
-                if (got < 4 || magic[0] != 'P' || magic[1] != 'K'
-                        || magic[2] != 3 || magic[3] != 4) {
+                boolean isZip = got >= 4 && magic[0] == 'P' && magic[1] == 'K'
+                        && magic[2] == 3 && magic[3] == 4;
+                boolean isHtml = got >= 1 && magic[0] == '<';
+                if ((verifyZip && !isZip) || isHtml) {
                     tmp.delete();
-                    return "Downloaded file is not a valid APK";
+                    return "notzip";
                 }
                 if (dest.exists()) dest.delete();
                 if (!tmp.renameTo(dest)) {

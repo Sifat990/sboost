@@ -28,7 +28,7 @@ python3 gen_strings.py
 echo "[1/6] aapt2 compile+link"
 "$BT/aapt2" compile --dir res -o build/compiled_res.zip
 "$BT/aapt2" link -o build/unsigned.apk -I "$ANDROID_JAR" \
-    --manifest AndroidManifest.xml --java build/gen build/compiled_res.zip
+    --manifest AndroidManifest.xml -A assets --java build/gen build/compiled_res.zip
 
 echo "[2/6] javac"
 find src build/gen -name "*.java" > build/sources.txt
