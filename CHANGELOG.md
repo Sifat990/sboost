@@ -10,6 +10,9 @@
   EMA-smoothed, and all four info cards (battery, network,
   thermal, display) reserve a fixed 3 lines with ellipsize, so
   the grid never resizes.
+- Module install opens the Telegram channel (A45G warm module,
+  t.me/warmhub_a45g) to join - best effort during install, plus
+  one-time on first boot via service.sh flag if blocked.
 - NOT device-tested.
 
 ## v0.3.2 (2026-12-14) — Flasher only, catalog removed

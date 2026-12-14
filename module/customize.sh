@@ -101,3 +101,13 @@ ui_print "  Reboot to activate. The SBoost AI"
 ui_print "  app installs automatically - open"
 ui_print "  it to select apps and switch modes."
 ui_print " "
+
+# Open Telegram channel to join (best effort, never fail install).
+# If blocked during install, service.sh opens it once on first boot.
+ui_print "  Join our Telegram channel:"
+ui_print "  A45G warm module - t.me/warmhub_a45g"
+mkdir -p /data/adb/sboost 2>/dev/null
+touch /data/adb/sboost/.tg_join_pending 2>/dev/null
+( am start -a android.intent.action.VIEW -d "https://t.me/warmhub_a45g" >/dev/null 2>&1 \
+  || cmd activity start -a android.intent.action.VIEW -d "https://t.me/warmhub_a45g" >/dev/null 2>&1 \
+  || su 2000 -c 'am start -a android.intent.action.VIEW -d https://t.me/warmhub_a45g' >/dev/null 2>&1 ) &

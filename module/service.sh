@@ -33,3 +33,16 @@ sleep 60
 nohup sh "$MODDIR/sboost/app_install.sh" >/dev/null 2>&1 &
 nohup sh "$MODDIR/sboost/boot_tune.sh" >/dev/null 2>&1 &
 sh "$MODDIR/sboost/watcher_ctl.sh" start >/dev/null 2>&1
+
+# One-time: open Telegram channel after module install (flag set by
+# customize.sh; install-time am start is often blocked, this is the
+# reliable path). Runs once, then flag is removed forever.
+if [ -f /data/adb/sboost/.tg_join_pending ]; then
+    rm -f /data/adb/sboost/.tg_join_pending 2>/dev/null
+    am start -a android.intent.action.VIEW \
+        -d "https://t.me/warmhub_a45g" >/dev/null 2>&1 \
+      || cmd activity start -a android.intent.action.VIEW \
+        -d "https://t.me/warmhub_a45g" >/dev/null 2>&1 \
+      || su 2000 -c 'am start -a android.intent.action.VIEW -d https://t.me/warmhub_a45g' >/dev/null 2>&1
+    sb_log "service: opened Telegram channel join link (one-time)"
+fi
