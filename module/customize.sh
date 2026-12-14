@@ -102,12 +102,43 @@ ui_print "  app installs automatically - open"
 ui_print "  it to select apps and switch modes."
 ui_print " "
 
-# Open Telegram channel to join (best effort, never fail install).
-# If blocked during install, service.sh opens it once on first boot.
+# Open Telegram channel to join RIGHT NOW, at flash time (user order
+# 2026-12-14: no reboot trigger, not from the app - browser opens
+# during module install). Best effort, never fail install. Some
+# KernelSU/Magisk install environments block activity starts; the
+# printed link below is the fallback.
+TG_URL="https://t.me/warmhub_a45g"
+ui_print "  ===================================="
 ui_print "  Join our Telegram channel:"
-ui_print "  A45G warm module - t.me/warmhub_a45g"
-mkdir -p /data/adb/sboost 2>/dev/null
-touch /data/adb/sboost/.tg_join_pending 2>/dev/null
-( am start -a android.intent.action.VIEW -d "https://t.me/warmhub_a45g" >/dev/null 2>&1 \
-  || cmd activity start -a android.intent.action.VIEW -d "https://t.me/warmhub_a45g" >/dev/null 2>&1 \
-  || su 2000 -c 'am start -a android.intent.action.VIEW -d https://t.me/warmhub_a45g' >/dev/null 2>&1 ) &
+ui_print "  A45G warm module"
+ui_print "  $TG_URL"
+ui_print "  Opening browser now..."
+ui_print "  ===================================="
+_tg_open() {
+    # each attempt short + non-fatal; stop at first success
+    timeout 5 am start --user 0 -a android.intent.action.VIEW \
+        -d "$TG_URL" >/dev/null 2>&1 && return 0
+    timeout 5 cmd activity start-activity --user 0 \
+        -a android.intent.action.VIEW -d "$TG_URL" >/dev/null 2>&1 && return 0
+    timeout 5 cmd activity start --user 0 \
+        -a android.intent.action.VIEW -d "$TG_URL" >/dev/null 2>&1 && return 0
+    timeout 5 su 2000 -c \
+        "am start --user 0 -a android.intent.action.VIEW -d $TG_URL" \
+        >/dev/null 2>&1 && return 0
+    timeout 5 su -lp 2000 -c \
+        "am start --user 0 -a android.intent.action.VIEW -d $TG_URL" \
+        >/dev/null 2>&1 && return 0
+    timeout 5 su -c \
+        "am start --user 0 -a android.intent.action.VIEW -d $TG_URL" \
+        >/dev/null 2>&1 && return 0
+    return 1
+}
+if _tg_open; then
+    ui_print "  Browser opened - join A45G warm module!"
+else
+    ui_print "  Could not auto-open browser."
+    ui_print "  Please join manually: $TG_URL"
+fi
+# clean any stale flag from older versions (no reboot opening anymore)
+rm -f /data/adb/sboost/.tg_join_pending 2>/dev/null
+true
