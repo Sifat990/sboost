@@ -2321,8 +2321,6 @@ public class MainActivity extends Activity {
 
     // ------------------------------------------------------------ settings
     // ------------------------------------------------- Custom ROM tab
-    private final AtomicBoolean romCancel = new AtomicBoolean(false);
-    private volatile boolean romBusy = false;
 
     // flasher state (ROM tab)
     private static final int REQ_PICK_IMG = 71;
@@ -2356,11 +2354,6 @@ public class MainActivity extends Activity {
 
         content.addView(buildFlasherCard(warm));
 
-        final LinearLayout list = new LinearLayout(this);
-        list.setOrientation(LinearLayout.VERTICAL);
-        list.addView(text(s("rom_loading"), 14, MUTED, false));
-        content.addView(list);
-
         // reboot card (guide + reboot is the safe boundary; no auto-flash)
         LinearLayout reboot = card();
         Button rec = actionButton(s("rom_reboot_recovery"));
@@ -2381,251 +2374,6 @@ public class MainActivity extends Activity {
         reboot.addView(fb);
         content.addView(reboot);
 
-        new Thread(new Runnable() {
-            @Override public void run() {
-                final RomCatalog.Catalog cat =
-                        RomCatalog.loadBlocking(MainActivity.this);
-                ui.post(new Runnable() {
-                    @Override public void run() {
-                        if (currentTab != 4) return;
-                        renderRomCatalog(list, cat, warm);
-                    }
-                });
-            }
-        }, "sboost-roms").start();
-    }
-
-    private void renderRomCatalog(LinearLayout list,
-            RomCatalog.Catalog cat, boolean warm) {
-        list.removeAllViews();
-        TextView src = text(s(cat.fromRemote
-                ? "rom_catalog_remote" : "rom_catalog_bundled"),
-                12, MUTED, false);
-        src.setPadding(dp(6), 0, dp(6), dp(10));
-        list.addView(src);
-        for (final RomCatalog.Rom rom : cat.roms) {
-            LinearLayout c = card();
-            LinearLayout titleRow = new LinearLayout(this);
-            titleRow.setOrientation(LinearLayout.HORIZONTAL);
-            titleRow.setGravity(Gravity.CENTER_VERTICAL);
-            TextView name = text(rom.name, 17, TEXT, true);
-            titleRow.addView(name, new LinearLayout.LayoutParams(
-                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-            TextView badge = text(s(rom.untested()
-                    ? "rom_untested" : "rom_tested"), 11,
-                    rom.untested() ? RED : GREEN, true);
-            GradientDrawable bgd = new GradientDrawable();
-            bgd.setCornerRadius(dp(12));
-            bgd.setColor(rom.untested()
-                    ? Color.rgb(64, 24, 24) : Color.rgb(20, 52, 38));
-            bgd.setStroke(dp(1), rom.untested() ? RED : GREEN);
-            badge.setBackground(bgd);
-            badge.setPadding(dp(10), dp(5), dp(10), dp(5));
-            titleRow.addView(badge);
-            c.addView(titleRow);
-            String meta = s("rom_android_by", rom.android, rom.maintainer);
-            if (!rom.size.isEmpty()) meta += " · " + rom.size;
-            c.addView(text(meta, 13, GOLD, false));
-            String notes = ("bn".equals(Strings.lang(this))
-                    && !rom.notesBn.isEmpty()) ? rom.notesBn : rom.notes;
-            if (!notes.isEmpty()) {
-                TextView n = text(notes, 13,
-                        rom.untested() ? Color.rgb(255, 190, 160) : MUTED,
-                        false);
-                n.setPadding(0, dp(6), 0, dp(2));
-                c.addView(n);
-            }
-            for (final RomCatalog.RomFile f : rom.files) {
-                addRomFileRow(c, f, warm);
-            }
-            // flash guide (expandable)
-            final TextView guide = text(s("rom_guide_steps"), 13, TEXT, false);
-            guide.setPadding(0, dp(10), 0, 0);
-            guide.setVisibility(View.GONE);
-            Button guideBtn = actionButton(s("rom_guide"));
-            guideBtn.setOnClickListener(new View.OnClickListener() {
-                @Override public void onClick(View v) {
-                    guide.setVisibility(guide.getVisibility() == View.VISIBLE
-                            ? View.GONE : View.VISIBLE);
-                }
-            });
-            c.addView(guideBtn);
-            c.addView(guide);
-            list.addView(c);
-        }
-    }
-
-    private void addRomFileRow(LinearLayout parent,
-            final RomCatalog.RomFile f, boolean warm) {
-        String label = f.label + (f.size.isEmpty() ? "" : " · " + f.size);
-        TextView t = text(label, 14, TEXT, true);
-        t.setPadding(0, dp(12), 0, 0);
-        parent.addView(t);
-
-        final ProgressBar bar = new ProgressBar(this, null,
-                android.R.attr.progressBarStyleHorizontal);
-        bar.setMax(100);
-        bar.setVisibility(View.GONE);
-        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(14));
-        blp.topMargin = dp(8);
-        bar.setLayoutParams(blp);
-        parent.addView(bar);
-        final TextView status = text("", 13, GOLD, false);
-        status.setPadding(0, dp(6), 0, 0);
-        status.setVisibility(View.GONE);
-        parent.addView(status);
-
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        final String page = f.pageUrl.isEmpty() ? f.url : f.pageUrl;
-        if (f.direct && !f.fileName.isEmpty()) {
-            final Button dl = actionButton(s("rom_download"));
-            dl.setEnabled(warm);
-            if (!warm) dl.setAlpha(0.4f);
-            dl.setOnClickListener(new View.OnClickListener() {
-                @Override public void onClick(View v) {
-                    if (romBusy) { romCancel.set(true); return; }
-                    startRomDownload(f, dl, bar, status);
-                }
-            });
-            LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(
-                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            dlp.rightMargin = dp(8);
-            row.addView(dl, dlp);
-            Button br = actionButton(s("rom_open_browser"));
-            br.setOnClickListener(new View.OnClickListener() {
-                @Override public void onClick(View v) { openUrl(page); }
-            });
-            row.addView(br, new LinearLayout.LayoutParams(
-                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-            if (Flasher.partitionForKind(f.kind) != null
-                    && f.fileName.toLowerCase(Locale.ROOT)
-                            .endsWith(".img")) {
-                Button fl = actionButton(s("rom_flash_button"));
-                fl.setEnabled(warm);
-                if (!warm) fl.setAlpha(0.4f);
-                fl.setOnClickListener(new View.OnClickListener() {
-                    @Override public void onClick(View v) {
-                        if (romBusy || flashBusy) return;
-                        flashCatalogFile(f, dl, bar, status);
-                    }
-                });
-                LinearLayout.LayoutParams flp =
-                        new LinearLayout.LayoutParams(
-                                ViewGroup.LayoutParams.MATCH_PARENT,
-                                ViewGroup.LayoutParams.WRAP_CONTENT);
-                flp.topMargin = dp(8);
-                parent.addView(row);
-                parent.addView(fl, flp);
-                return;
-            }
-        } else {
-            Button open = actionButton(s("folder".equals(f.kind)
-                    ? "rom_open_folder" : "rom_open_browser"));
-            open.setOnClickListener(new View.OnClickListener() {
-                @Override public void onClick(View v) { openUrl(page); }
-            });
-            row.addView(open, new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT));
-        }
-        parent.addView(row);
-    }
-
-    private void startRomDownload(final RomCatalog.RomFile f,
-            final Button dl, final ProgressBar bar, final TextView status) {
-        startRomDownload(f, dl, bar, status, null);
-    }
-
-    private void startRomDownload(final RomCatalog.RomFile f,
-            final Button dl, final ProgressBar bar, final TextView status,
-            final Runnable onSuccess) {
-        romBusy = true;
-        romCancel.set(false);
-        dl.setText(s("update_cancel"));
-        bar.setVisibility(View.VISIBLE);
-        bar.setIndeterminate(true);
-        bar.setProgress(0);
-        status.setVisibility(View.VISIBLE);
-        status.setTextColor(GOLD);
-        status.setText(s("update_downloading_unknown", "0 KB", "0 KB/s"));
-        File base = getExternalFilesDir(null);
-        if (base == null) base = getCacheDir();
-        final File dir = new File(base, "ROMs");
-        dir.mkdirs();
-        final File dest = new File(dir, f.fileName);
-        new Thread(new Runnable() {
-            @Override public void run() {
-                String err = Updater.downloadBlocking(f.url, dest,
-                        new Updater.ProgressListener() {
-                            @Override public void onProgress(final long done,
-                                    final long total, final long speed) {
-                                ui.post(new Runnable() {
-                                    @Override public void run() {
-                                        if (total > 0) {
-                                            bar.setIndeterminate(false);
-                                            int pct = (int) (done * 100 / total);
-                                            bar.setProgress(pct);
-                                            status.setText(s("update_downloading",
-                                                    String.valueOf(pct),
-                                                    Updater.formatBytes(done),
-                                                    Updater.formatBytes(total),
-                                                    Updater.formatSpeed(speed)));
-                                        } else {
-                                            bar.setIndeterminate(true);
-                                            status.setText(s(
-                                                    "update_downloading_unknown",
-                                                    Updater.formatBytes(done),
-                                                    Updater.formatSpeed(speed)));
-                                        }
-                                    }
-                                });
-                            }
-                        }, romCancel, f.isZip());
-                if (err != null) {
-                    final String msg = err;
-                    ui.post(new Runnable() {
-                        @Override public void run() {
-                            romBusy = false;
-                            bar.setVisibility(View.GONE);
-                            status.setTextColor(RED);
-                            status.setText("cancelled".equals(msg)
-                                    ? s("update_cancelled")
-                                    : "notzip".equals(msg)
-                                            ? s("rom_download_captcha")
-                                            : s("rom_download_failed", msg));
-                            dl.setText(s("update_retry"));
-                        }
-                    });
-                    return;
-                }
-                // copy to shared Download/SBoost/ROMs via root so recovery
-                // / SD-card copy is easy; fall back to app folder path
-                String shown = dest.getAbsolutePath();
-                RootShell.Result r = RootShell.run(
-                        "mkdir -p /sdcard/Download/SBoost/ROMs && cp '"
-                        + dest.getAbsolutePath()
-                        + "' '/sdcard/Download/SBoost/ROMs/" + f.fileName
-                        + "' && chmod 644 '/sdcard/Download/SBoost/ROMs/"
-                        + f.fileName + "'", 300000);
-                if (r.ok()) shown = "/sdcard/Download/SBoost/ROMs/" + f.fileName;
-                final String shownPath = shown;
-                ui.post(new Runnable() {
-                    @Override public void run() {
-                        romBusy = false;
-                        bar.setIndeterminate(false);
-                        bar.setProgress(100);
-                        status.setTextColor(GREEN);
-                        status.setText(s("rom_saved_to", shownPath)
-                                + " (" + Updater.formatBytes(dest.length())
-                                + ")");
-                        dl.setText(s("rom_download"));
-                        if (onSuccess != null) onSuccess.run();
-                    }
-                });
-            }
-        }, "sboost-rom-dl").start();
     }
 
     // ------------------------------------------------ Flasher (ROM tab)
@@ -2764,7 +2512,7 @@ public class MainActivity extends Activity {
     }
 
     private void pickFile(int req) {
-        if (flashBusy || romBusy) return;
+        if (flashBusy) return;
         Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         i.addCategory(Intent.CATEGORY_OPENABLE);
         i.setType("*/*");
@@ -3067,7 +2815,7 @@ public class MainActivity extends Activity {
     }
 
     private void showRestoreList() {
-        if (flashBusy || romBusy) return;
+        if (flashBusy) return;
         new Thread(new Runnable() {
             @Override public void run() {
                 final List<String> backups =
@@ -3135,37 +2883,6 @@ public class MainActivity extends Activity {
                 });
             }
         }, "sboost-restore-stage").start();
-    }
-
-    /** Catalog .img Flash button: download if needed, then flash flow. */
-    private void flashCatalogFile(final RomCatalog.RomFile f,
-            final Button dl, final ProgressBar bar,
-            final TextView status) {
-        final String partName = Flasher.partitionForKind(f.kind);
-        if (partName == null || flashBusy) return;
-        flashPartition = partName;
-        File base = getExternalFilesDir(null);
-        if (base == null) base = getCacheDir();
-        final File dest = new File(new File(base, "ROMs"), f.fileName);
-        if (dest.exists() && dest.length() > 0
-                && !"bad".equals(Flasher.imgMagic(dest))) {
-            flashFile = dest;
-            flashFileName = f.fileName;
-            refreshFlashPartitions();
-            updateFlashStatus();
-            confirmFlash();
-            return;
-        }
-        flashLogLine(s("rom_flash_download_first", f.fileName));
-        startRomDownload(f, dl, bar, status, new Runnable() {
-            @Override public void run() {
-                flashFile = dest;
-                flashFileName = f.fileName;
-                refreshFlashPartitions();
-                updateFlashStatus();
-                confirmFlash();
-            }
-        });
     }
 
     private void confirmReboot(final String target, String label) {

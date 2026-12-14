@@ -53,21 +53,16 @@ right-to-left. Log output stays English (it is diagnostics). Translations
 are community-quality and not yet native-speaker reviewed — corrections
 are welcome.
 
-## Features (v0.3.1)
-- **Custom ROM tab** (v0.3.0, Redmi A4 5G / Poco C75 5G "warm" only):
-  MistOS 5.2 (tested), Evolution X 17.0 (untested initial build, red
-  warning), TWRP 3.7.1. In-app file downloads with progress bar,
-  percentage, MB/GB and live speed, saved to `Download/SBoost/ROMs/`;
-  step-by-step flash guide; Reboot to Recovery / Fastboot buttons with
-  confirmation. **Flasher built in (v0.3.1)**: flash recovery /
-  init_boot / boot / vendor_boot / dtbo / vbmeta .img files (storage
-  picker or catalog Flash button) with automatic partition backup
-  first, live progress, sha256 read-back verify and restore-from-
-  backup; ROM zips are device-assertion verified (wrong-device zips
-  blocked) and installed in recovery - never faked from Android. The ROM list comes from `roms.json` in
-  this repo (jsDelivr -> raw, bundled fallback), so new ROMs appear
-  without an app update. On non-warm phones downloads/reboot are
-  disabled for safety. Language section unchanged (12 languages).
+## Features (v0.3.2)
+- **Flasher tab** (Redmi A4 5G / Poco C75 5G "warm" only): pick any
+  recovery / init_boot / boot / vendor_boot / dtbo / vbmeta .img file
+  yourself - for any custom ROM - and flash it with automatic
+  partition backup first, live progress, sha256 read-back verify and
+  restore-from-backup. ROM zips are device-assertion verified
+  (wrong-device zips blocked) and installed in recovery - never faked
+  from Android. Reboot to Recovery / Fastboot buttons with
+  confirmation. On non-warm phones flashing/reboot are disabled for
+  safety. Language section unchanged (12 languages).
 
 - **CPU Frequency Control + Overclock max-lock** (v0.2.0): per-cluster min/max + governor, kernel-max ceiling, 45°C auto stock-restore, Restore stock.
 

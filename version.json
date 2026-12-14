@@ -1,6 +1,6 @@
 {
-  "versionCode": 14,
-  "versionName": "0.3.1",
-  "apkUrl": "https://github.com/Sifat990/sboost/releases/download/v0.3.1/SBoostAI.apk",
-  "notes": "v0.3.1: Flasher inside the ROM tab - flash recovery/init_boot/boot/vendor_boot/dtbo/vbmeta .img files (pick from storage or catalog Flash button), automatic partition backup first, live progress, read-back verify, restore from backup, ROM zip device-assertion verify (warm only). All custom ROMs for Redmi A4 5G / Poco C75 5G in one place."
+  "versionCode": 15,
+  "versionName": "0.3.2",
+  "apkUrl": "https://github.com/Sifat990/sboost/releases/download/v0.3.2/SBoostAI.apk",
+  "notes": "v0.3.2: Flasher tab only - ROM catalog list removed. Pick any recovery/init_boot/boot .img or ROM zip yourself and flash with automatic backup, live progress and verify. Redmi A4 5G / Poco C75 5G (warm)."
 }

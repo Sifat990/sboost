@@ -1,5 +1,19 @@
 # SBoost AI Changelog
 
+## v0.3.2 (2026-12-14) — Flasher only, catalog removed
+- **ROM catalog list removed** (user correction: no list needed).
+  The tab is now **Flasher**: pick any .img (recovery / init_boot /
+  boot / vendor_boot / dtbo / vbmeta) or ROM .zip yourself - for any
+  custom ROM for Redmi A4 5G / Poco C75 5G (warm) - and flash it.
+- All v0.3.1 safety unchanged: safe partition list, warm-device gate,
+  size/magic checks, battery warning, confirmation, automatic
+  partition backup (abort on failure), live progress/log, sha256
+  read-back verify, restore-from-backup, ROM zip device-assertion
+  check, Reboot to Recovery/Fastboot.
+- Remote roms.json fetching and catalog download buttons removed;
+  in-app updater downloader untouched.
+- NOT device-tested.
+
 ## v0.3.1 (2026-12-14) — Flasher engine inside ROM tab
 - **Actual flashing** (ported + hardened from Sifat's standalone
   Flasher app): pick any .img from storage or tap **Flash** on a
