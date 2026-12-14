@@ -168,4 +168,55 @@ public final class CpuControl {
         RootShell.Result r = RootShell.run(sb.toString());
         return r.ok() && r.output.contains("CPU_STOCK");
     }
+
+    private static long readLongFile(java.io.File f) {
+        try {
+            java.io.BufferedReader br = new java.io.BufferedReader(
+                    new java.io.FileReader(f));
+            String line = br.readLine();
+            br.close();
+            return line == null ? 0 : Long.parseLong(line.trim());
+        } catch (Exception e) { return 0; }
+    }
+
+    /** Lightweight live read for the 1s indicator: current/max/kernel-max
+     *  per policy. Tries direct sysfs reads first (no su spawn), falls
+     *  back to one root cat loop. Blocking; background thread only. */
+    public static List<Policy> fetchLiveBlocking() {
+        List<Policy> out = new ArrayList<>();
+        java.io.File base = new java.io.File("/sys/devices/system/cpu/cpufreq");
+        java.io.File[] dirs = base.listFiles();
+        if (dirs != null) {
+            java.util.Arrays.sort(dirs);
+            for (java.io.File d : dirs) {
+                if (!d.getName().matches("policy[0-9]+")) continue;
+                Policy pol = new Policy();
+                pol.name = d.getName();
+                pol.cpuinfoMax = readLongFile(new java.io.File(d, "cpuinfo_max_freq"));
+                pol.curMax = readLongFile(new java.io.File(d, "scaling_max_freq"));
+                pol.curFreq = readLongFile(new java.io.File(d, "scaling_cur_freq"));
+                if (pol.cpuinfoMax > 0) out.add(pol);
+            }
+        }
+        if (!out.isEmpty()) return out;
+        String cmd = "for p in /sys/devices/system/cpu/cpufreq/policy*; do "
+                + "[ -d \"$p\" ] || continue; "
+                + "echo \"${p##*/} $(cat $p/scaling_cur_freq 2>/dev/null) "
+                + "$(cat $p/scaling_max_freq 2>/dev/null) "
+                + "$(cat $p/cpuinfo_max_freq 2>/dev/null)\"; done";
+        RootShell.Result r = RootShell.run(cmd, 5000);
+        for (String line : r.output.split("\n")) {
+            String[] parts = line.trim().split("\\s+");
+            if (parts.length != 4 || !parts[0].matches("policy[0-9]+")) continue;
+            try {
+                Policy pol = new Policy();
+                pol.name = parts[0];
+                pol.curFreq = Long.parseLong(parts[1]);
+                pol.curMax = Long.parseLong(parts[2]);
+                pol.cpuinfoMax = Long.parseLong(parts[3]);
+                if (pol.cpuinfoMax > 0) out.add(pol);
+            } catch (NumberFormatException ignored) {}
+        }
+        return out;
+    }
 }

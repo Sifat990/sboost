@@ -3,7 +3,12 @@ package com.sifat.sboost;
 import org.json.JSONObject;
 
 import java.io.BufferedReader;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.net.HttpURLConnection;
 import java.net.URL;
 
@@ -20,8 +25,8 @@ import java.net.URL;
  */
 public final class Updater {
 
-    public static final int CURRENT_VERSION_CODE = 11;
-    public static final String CURRENT_VERSION_NAME = "0.2.0";
+    public static final int CURRENT_VERSION_CODE = 12;
+    public static final String CURRENT_VERSION_NAME = "0.2.1";
 
     private static final String[] VERSION_URLS = {
             "https://cdn.jsdelivr.net/gh/Sifat990/sboost@main/version.json",
@@ -119,5 +124,116 @@ public final class Updater {
         } catch (Exception ignored) {
         }
         return false;
+    }
+
+    // ------------------------------------------------ in-app download
+    public interface ProgressListener {
+        /** done/total bytes (total -1 if unknown), speed bytes/sec. */
+        void onProgress(long done, long total, long speedBps);
+    }
+
+    public static String formatBytes(long bytes) {
+        if (bytes < 0) return "?";
+        if (bytes < 1024) return bytes + " B";
+        if (bytes < 1024 * 1024) {
+            return String.format(java.util.Locale.ROOT, "%.0f KB", bytes / 1024.0);
+        }
+        return String.format(java.util.Locale.ROOT, "%.2f MB",
+                bytes / (1024.0 * 1024.0));
+    }
+
+    public static String formatSpeed(long bps) {
+        if (bps < 1024) return bps + " B/s";
+        if (bps < 1024 * 1024) {
+            return String.format(java.util.Locale.ROOT, "%.0f KB/s", bps / 1024.0);
+        }
+        return String.format(java.util.Locale.ROOT, "%.2f MB/s",
+                bps / (1024.0 * 1024.0));
+    }
+
+    /**
+     * Download url to dest inside the app, following redirects manually
+     * (GitHub release asset URLs redirect to a CDN). Blocking; call from
+     * a background thread. Returns null on success, else an error message.
+     * Progress fires about twice a second. Set cancel to abort.
+     */
+    public static String downloadBlocking(String urlStr, File dest,
+            ProgressListener progress, AtomicBoolean cancel) {
+        HttpURLConnection conn = null;
+        try {
+            String current = urlStr;
+            for (int hop = 0; hop <= 5; hop++) {
+                URL url = new URL(current);
+                conn = (HttpURLConnection) url.openConnection();
+                conn.setConnectTimeout(15000);
+                conn.setReadTimeout(30000);
+                conn.setInstanceFollowRedirects(false);
+                conn.setRequestProperty("User-Agent", "SBoostAI-Android");
+                int code = conn.getResponseCode();
+                if (code == 301 || code == 302 || code == 303
+                        || code == 307 || code == 308) {
+                    String loc = conn.getHeaderField("Location");
+                    conn.disconnect(); conn = null;
+                    if (loc == null || loc.isEmpty()) return "Redirect without location";
+                    current = new URL(url, loc).toString();
+                    continue;
+                }
+                if (code != 200) return "HTTP " + code;
+                long total = conn.getContentLengthLong();
+                InputStream in = conn.getInputStream();
+                File tmp = new File(dest.getParentFile(), dest.getName() + ".part");
+                FileOutputStream out = new FileOutputStream(tmp);
+                byte[] buf = new byte[65536];
+                long done = 0;
+                long windowStart = System.currentTimeMillis();
+                long windowBytes = 0;
+                long speed = 0;
+                int n;
+                while ((n = in.read(buf)) != -1) {
+                    if (cancel != null && cancel.get()) {
+                        out.close(); in.close(); tmp.delete();
+                        return "cancelled";
+                    }
+                    out.write(buf, 0, n);
+                    done += n; windowBytes += n;
+                    long now = System.currentTimeMillis();
+                    if (now - windowStart >= 500) {
+                        speed = windowBytes * 1000 / Math.max(1, now - windowStart);
+                        windowStart = now; windowBytes = 0;
+                        if (progress != null) progress.onProgress(done, total, speed);
+                    }
+                }
+                out.flush(); out.close(); in.close();
+                if (progress != null) progress.onProgress(done, total, speed);
+                if (done <= 0) { tmp.delete(); return "Empty download"; }
+                if (total > 0 && done < total) {
+                    tmp.delete();
+                    return "Incomplete: " + formatBytes(done) + " of "
+                            + formatBytes(total);
+                }
+                // APK is a zip: must start with PK\x03\x04
+                FileInputStream head = new FileInputStream(tmp);
+                byte[] magic = new byte[4];
+                int got = head.read(magic);
+                head.close();
+                if (got < 4 || magic[0] != 'P' || magic[1] != 'K'
+                        || magic[2] != 3 || magic[3] != 4) {
+                    tmp.delete();
+                    return "Downloaded file is not a valid APK";
+                }
+                if (dest.exists()) dest.delete();
+                if (!tmp.renameTo(dest)) {
+                    tmp.delete();
+                    return "Could not save the downloaded file";
+                }
+                return null;
+            }
+            return "Too many redirects";
+        } catch (Exception e) {
+            String m = e.getMessage();
+            return m == null || m.isEmpty() ? e.getClass().getSimpleName() : m;
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
     }
 }

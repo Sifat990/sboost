@@ -58,7 +58,9 @@ import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.io.File;
 import java.util.ArrayList;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -2585,6 +2587,9 @@ public class MainActivity extends Activity {
         });
     }
 
+    private final AtomicBoolean updateCancel = new AtomicBoolean(false);
+    private volatile boolean updateBusy = false;
+
     private void showUpdateBanner(final Updater.UpdateInfo info) {
         updateBanner.removeAllViews();
         LinearLayout c = card();
@@ -2592,13 +2597,128 @@ public class MainActivity extends Activity {
         lp.leftMargin = dp(14); lp.rightMargin = dp(14);
         c.addView(text(s("update_available", info.latestVersionName), 15, ACCENT, true));
         if (!info.notes.isEmpty()) c.addView(text(info.notes, 12, MUTED, false));
-        Button dl = actionButton(s("download_update"));
+        final ProgressBar bar = new ProgressBar(this, null,
+                android.R.attr.progressBarStyleHorizontal);
+        bar.setMax(100);
+        bar.setProgress(0);
+        bar.setVisibility(View.GONE);
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(14));
+        blp.topMargin = dp(10);
+        bar.setLayoutParams(blp);
+        c.addView(bar);
+        final TextView dlStatus = text("", 13, GOLD, false);
+        dlStatus.setPadding(0, dp(6), 0, 0);
+        dlStatus.setVisibility(View.GONE);
+        c.addView(dlStatus);
+        final Button dl = actionButton(s("download_update"));
         dl.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { openUrl(info.apkUrl); }
+            @Override public void onClick(View v) {
+                if (updateBusy) { updateCancel.set(true); return; }
+                startUpdateDownload(info, dl, bar, dlStatus);
+            }
         });
         c.addView(dl);
         updateBanner.addView(c);
         updateBanner.setVisibility(View.VISIBLE);
+    }
+
+    /** Real in-app download with progress + speed, then root install. */
+    private void startUpdateDownload(final Updater.UpdateInfo info,
+            final Button dl, final ProgressBar bar, final TextView status) {
+        updateBusy = true;
+        updateCancel.set(false);
+        dl.setText(s("update_cancel"));
+        bar.setVisibility(View.VISIBLE);
+        bar.setIndeterminate(true);
+        bar.setProgress(0);
+        status.setVisibility(View.VISIBLE);
+        status.setText(s("update_downloading_unknown", "0 KB", "0 KB/s"));
+        final File dest = new File(getCacheDir(), "SBoostAI-update.apk");
+        bg.execute(new Runnable() {
+            @Override public void run() {
+                String err = Updater.downloadBlocking(info.apkUrl, dest,
+                        new Updater.ProgressListener() {
+                            @Override public void onProgress(final long done,
+                                    final long total, final long speed) {
+                                ui.post(new Runnable() {
+                                    @Override public void run() {
+                                        if (total > 0) {
+                                            bar.setIndeterminate(false);
+                                            int pct = (int) (done * 100 / total);
+                                            bar.setProgress(pct);
+                                            status.setText(s("update_downloading",
+                                                    String.valueOf(pct),
+                                                    Updater.formatBytes(done),
+                                                    Updater.formatBytes(total),
+                                                    Updater.formatSpeed(speed)));
+                                        } else {
+                                            bar.setIndeterminate(true);
+                                            status.setText(s(
+                                                    "update_downloading_unknown",
+                                                    Updater.formatBytes(done),
+                                                    Updater.formatSpeed(speed)));
+                                        }
+                                    }
+                                });
+                            }
+                        }, updateCancel);
+                if (err != null) {
+                    final String msg = err;
+                    ui.post(new Runnable() {
+                        @Override public void run() {
+                            updateBusy = false;
+                            bar.setVisibility(View.GONE);
+                            status.setTextColor(RED);
+                            status.setText("cancelled".equals(msg)
+                                    ? s("update_cancelled")
+                                    : s("update_failed", msg));
+                            dl.setText(s("update_retry"));
+                        }
+                    });
+                    return;
+                }
+                ui.post(new Runnable() {
+                    @Override public void run() {
+                        bar.setIndeterminate(true);
+                        status.setTextColor(GOLD);
+                        status.setText(s("update_installing",
+                                Updater.formatBytes(dest.length())));
+                        dl.setEnabled(false);
+                    }
+                });
+                // root install: pm needs a world-readable path
+                RootShell.Result r = RootShell.run(
+                        "cp " + dest.getAbsolutePath()
+                        + " /data/local/tmp/SBoostAI-update.apk"
+                        + " && chmod 644 /data/local/tmp/SBoostAI-update.apk"
+                        + " && pm install -r /data/local/tmp/SBoostAI-update.apk",
+                        120000);
+                final boolean ok = r.output != null
+                        && r.output.contains("Success");
+                final String out = r.output == null ? "" : r.output.trim();
+                ui.post(new Runnable() {
+                    @Override public void run() {
+                        updateBusy = false;
+                        dl.setEnabled(true);
+                        if (ok) {
+                            bar.setIndeterminate(false);
+                            bar.setProgress(100);
+                            status.setTextColor(GREEN);
+                            status.setText(s("update_installed"));
+                            dl.setText(s("download_update"));
+                        } else {
+                            bar.setVisibility(View.GONE);
+                            status.setTextColor(RED);
+                            status.setText(s("update_install_failed",
+                                    dest.getAbsolutePath())
+                                    + (out.isEmpty() ? "" : "\n" + out));
+                            dl.setText(s("update_retry"));
+                        }
+                    }
+                });
+            }
+        });
     }
 
     private void showUpdateResult(Updater.UpdateInfo info, TextView status) {
@@ -2806,6 +2926,10 @@ public class MainActivity extends Activity {
 
     // ------------------------------------------------- CPU control (v0.2.0)
     private List<CpuControl.Policy> cpuPolicies = new ArrayList<>();
+    private TextView cpuLockStatus;
+    private ProgressBar cpuLiveBar;
+    private int cpuLiveGen = 0;
+    private volatile boolean cpuLiveInFlight = false;
 
     private void buildCpuCard() {
         content.addView(sectionTitle(s("cpu_section")));
@@ -2821,6 +2945,20 @@ public class MainActivity extends Activity {
                         applyCpuAsync(v);
                     }
                 }));
+        cpuLockStatus = text(s("cpu_lock_checking"), 14, MUTED, true);
+        cpuLockStatus.setPadding(dp(4), dp(6), 0, dp(2));
+        c.addView(cpuLockStatus);
+        cpuLiveBar = new ProgressBar(this, null,
+                android.R.attr.progressBarStyleHorizontal);
+        cpuLiveBar.setMax(100);
+        cpuLiveBar.setProgress(0);
+        LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(10));
+        llp.leftMargin = dp(4); llp.rightMargin = dp(4);
+        llp.bottomMargin = dp(6);
+        cpuLiveBar.setLayoutParams(llp);
+        c.addView(cpuLiveBar);
+        startCpuLiveLoop(cpuLockStatus);
         c.addView(guardRow(s("cpu_control_toggle"), s("cpu_control_desc"),
                 config.cpuControl, new CompoundButton.OnCheckedChangeListener() {
                     @Override public void onCheckedChanged(CompoundButton b, boolean v) {
@@ -2855,6 +2993,7 @@ public class MainActivity extends Activity {
                 ui.post(new Runnable() {
                     @Override public void run() {
                         cpuPolicies = pols;
+                        updateCpuLockIndicator(pols);
                         clusters.removeAllViews();
                         if (pols.isEmpty()) {
                             clusters.addView(text(s("cpu_unsupported"), 12, ACCENT, false));
@@ -2867,6 +3006,77 @@ public class MainActivity extends Activity {
                 });
             }
         });
+    }
+
+    /** Live proof of max-lock: scaling_max vs kernel cpuinfo_max,
+     *  per-cluster current MHz. Called ~every second while visible. */
+    private void updateCpuLockIndicator(List<CpuControl.Policy> pols) {
+        if (cpuLockStatus == null) return;
+        if (pols == null || pols.isEmpty()) {
+            cpuLockStatus.setText(s("cpu_unsupported"));
+            cpuLockStatus.setTextColor(ACCENT);
+            if (cpuLiveBar != null) cpuLiveBar.setProgress(0);
+            return;
+        }
+        boolean allLocked = true;
+        long curSum = 0, maxSum = 0;
+        StringBuilder sb = new StringBuilder();
+        for (CpuControl.Policy pol : pols) {
+            if (pol.curMax < pol.cpuinfoMax) allLocked = false;
+            curSum += Math.max(0, pol.curFreq);
+            maxSum += pol.cpuinfoMax;
+            sb.append("\n").append(s("cpu_live_cluster",
+                    pol.name.replace("policy", ""),
+                    String.valueOf(pol.curFreq / 1000),
+                    String.valueOf(pol.curMax / 1000),
+                    String.valueOf(pol.cpuinfoMax / 1000)));
+        }
+        cpuLockStatus.setText((allLocked ? s("cpu_lock_active")
+                : s("cpu_lock_inactive")) + sb);
+        cpuLockStatus.setTextColor(allLocked ? GREEN : MUTED);
+        if (cpuLiveBar != null && maxSum > 0) {
+            cpuLiveBar.setProgress((int) Math.min(100, curSum * 100 / maxSum));
+        }
+    }
+
+    /** 1-second live refresh while the CPU section is on screen;
+     *  stops itself when the view leaves the window (tab change). */
+    private void startCpuLiveLoop(final View anchor) {
+        final int gen = ++cpuLiveGen;
+        final Runnable[] tick = new Runnable[1];
+        tick[0] = new Runnable() {
+            @Override public void run() {
+                if (gen != cpuLiveGen || !anchor.isAttachedToWindow()) return;
+                if (!cpuLiveInFlight) {
+                    cpuLiveInFlight = true;
+                    bg.execute(new Runnable() {
+                        @Override public void run() {
+                            final List<CpuControl.Policy> pols =
+                                    CpuControl.fetchLiveBlocking();
+                            cpuLiveInFlight = false;
+                            ui.post(new Runnable() {
+                                @Override public void run() {
+                                    if (gen == cpuLiveGen
+                                            && anchor.isAttachedToWindow()) {
+                                        updateCpuLockIndicator(pols);
+                                    }
+                                }
+                            });
+                        }
+                    });
+                }
+                ui.postDelayed(tick[0], 1000);
+            }
+        };
+        anchor.addOnAttachStateChangeListener(
+                new View.OnAttachStateChangeListener() {
+                    @Override public void onViewAttachedToWindow(View v) {}
+                    @Override public void onViewDetachedFromWindow(View v) {
+                        if (gen == cpuLiveGen) cpuLiveGen++;
+                        ui.removeCallbacks(tick[0]);
+                    }
+                });
+        ui.post(tick[0]);
     }
 
     private LinearLayout buildCpuClusterRow(final CpuControl.Policy pol) {
@@ -2884,6 +3094,11 @@ public class MainActivity extends Activity {
         wrap.addView(text(s("cpu_now", CpuControl.formatKhz(pol.curFreq),
                 CpuControl.formatKhz(selMin), CpuControl.formatKhz(selMax),
                 selGov), 12, GOLD, false));
+        boolean locked = pol.curMax >= pol.cpuinfoMax && pol.cpuinfoMax > 0;
+        wrap.addView(text(s("cpu_lock_cluster",
+                CpuControl.formatKhz(pol.curMax),
+                CpuControl.formatKhz(pol.cpuinfoMax)),
+                12, locked ? GREEN : MUTED, locked));
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setPadding(0, dp(6), 0, 0);
@@ -2962,6 +3177,13 @@ public class MainActivity extends Activity {
                 List<CpuControl.Policy> pols = cpuPolicies.isEmpty()
                         ? CpuControl.fetchBlocking() : cpuPolicies;
                 final boolean ok = CpuControl.applyBlocking(config, pols);
+                final List<CpuControl.Policy> fresh = CpuControl.fetchBlocking();
+                ui.post(new Runnable() {
+                    @Override public void run() {
+                        if (!fresh.isEmpty()) cpuPolicies = fresh;
+                        updateCpuLockIndicator(fresh);
+                    }
+                });
                 if (toast) ui.post(new Runnable() {
                     @Override public void run() {
                         Toast.makeText(MainActivity.this,
@@ -2979,6 +3201,8 @@ public class MainActivity extends Activity {
                 List<CpuControl.Policy> pols = cpuPolicies.isEmpty()
                         ? CpuControl.fetchBlocking() : cpuPolicies;
                 final boolean ok = CpuControl.restoreStockBlocking(pols);
+                final List<CpuControl.Policy> fresh = CpuControl.fetchBlocking();
+                if (!fresh.isEmpty()) cpuPolicies = fresh;
                 ui.post(new Runnable() {
                     @Override public void run() {
                         Toast.makeText(MainActivity.this,

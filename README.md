@@ -53,7 +53,7 @@ right-to-left. Log output stays English (it is diagnostics). Translations
 are community-quality and not yet native-speaker reviewed — corrections
 are welcome.
 
-## Features (v0.2.0)
+## Features (v0.2.1)
 - **CPU Frequency Control + Overclock max-lock** (v0.2.0): per-cluster min/max + governor, kernel-max ceiling, 45°C auto stock-restore, Restore stock.
 
 - **System Apps tab** — system + user apps (icon/name/package/size/

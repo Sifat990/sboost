@@ -1,5 +1,21 @@
 # SBoost AI Changelog
 
+## v0.2.1 (2026-12-14) — In-app updater + live max-lock indicator
+- **Real in-app update**: tapping Download now downloads the APK inside
+  the app (redirects followed) with a progress bar, percentage,
+  downloaded/total MB and live download speed, cancel + retry with a
+  clear error on failure. After download the APK is verified (size +
+  zip header) and installed via root (`pm install -r`); on failure the
+  saved file path and installer output are shown. Previously the button
+  only opened the browser.
+- **Live max-lock indicator** directly under the Overclock toggle:
+  per-cluster current MHz, scaling max vs kernel max and ACTIVE /
+  not-locked state with a live bar, refreshed every second while the
+  CPU section is visible, stopped when leaving it. Honest wording kept:
+  max-lock at the kernel maximum, never above.
+- Safety defaults unchanged: ZRAM opt-in, thermal untouched, no
+  overcurrent, protected system apps have no disable button.
+
 ## v0.2.0 (2026-12-13) — CPU Frequency Control + Overclock max-lock
 - **CPU Frequency Control** (new dashboard section): per-cluster
   min/max frequency selectors and governor selector, read live from

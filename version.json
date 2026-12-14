@@ -1,6 +1,6 @@
 {
-  "versionCode": 11,
-  "versionName": "0.2.0",
-  "apkUrl": "https://github.com/Sifat990/sboost/releases/download/v0.2.0/SBoostAI.apk",
-  "notes": "v0.2.0: CPU Frequency Control - per-cluster min/max frequency + governor selectors from kernel available steps, Overclock mode max-performance lock at kernel maximum, Restore stock button, thermal auto-restore at 45C battery. Never above kernel max, thermal protection untouched."
+  "versionCode": 12,
+  "versionName": "0.2.1",
+  "apkUrl": "https://github.com/Sifat990/sboost/releases/download/v0.2.1/SBoostAI.apk",
+  "notes": "v0.2.1: real in-app update download with progress bar, percentage, MB and live speed, then root install. Live max-lock indicator under the Overclock toggle (per-cluster MHz, scaling max vs kernel max, updates every second)."
 }
