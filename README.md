@@ -63,7 +63,10 @@ There is no push server. To notify **all** SBoost AI users:
    and an optional `url` (tap opens it).
 2. Commit and push to `main`. (Or just tell Muse the text — Muse
    edits and pushes it.)
-3. Every app fetches the file on start and at most every 30 minutes
+3. Purge the CDN cache so it is fresh immediately (Muse does this
+   when publishing): open
+   `https://purge.jsdelivr.net/gh/Sifat990/sboost@main/announcements.json`
+4. Every app fetches the file on start and at most every 30 minutes
    while open (jsDelivr CDN, then raw GitHub), so users see the bell
    badge within that window — it is **not instant push**, and a user
    who never opens the app sees nothing until they do. The last good
