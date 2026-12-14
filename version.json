@@ -1,6 +1,6 @@
 {
-  "versionCode": 21,
-  "versionName": "0.3.8",
-  "apkUrl": "https://github.com/Sifat990/sboost/releases/download/v0.3.8/SBoostAI.apk",
-  "notes": "v0.3.8: Notification bell in the header - announcements from Sifat to all users, unread badge, plus a Watcher-stopped fix alert."
+  "versionCode": 22,
+  "versionName": "0.3.9",
+  "apkUrl": "https://github.com/Sifat990/sboost/releases/download/v0.3.9/SBoostAI.apk",
+  "notes": "v0.3.9: Notifications - permanent contact-developer card (Telegram @Sifat770) pinned with the watcher guide."
 }

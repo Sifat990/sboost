@@ -1,5 +1,12 @@
 # SBoost AI Changelog
 
+## v0.3.9 (2026-12-14) — Permanent contact card in Notifications
+- Second permanently pinned card in the Notifications list, under
+  the watcher guide: bilingual "Any problem? Contact the developer
+  on Telegram @Sifat770" + channel @warmhub_a45g; tap opens
+  https://t.me/Sifat770. Never removed by mark-all-read.
+- NOT device-tested.
+
 ## v0.3.8 (2026-12-14) — Notification bell + announcements
 - **Bell icon in the header**, always visible, with a red unread
   badge. Tap opens the Notifications screen (newest first, tap a

@@ -69,8 +69,8 @@ There is no push server. To notify **all** SBoost AI users:
    who never opens the app sees nothing until they do. The last good
    copy is cached on the phone, so announcements still show offline.
 
-## Features (v0.3.8)
-- **Notification bell + announcements** (v0.3.8) — bell icon in the
+## Features (v0.3.9)
+- **Notification bell + announcements** (v0.3.8, contact card v0.3.9) — bell icon in the
   header with a red unread badge; tap for the Notifications screen.
   Announcements from Sifat reach every user (see "Publishing an
   announcement" below). A stopped watcher shows a pinned fix card,

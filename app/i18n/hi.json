@@ -360,5 +360,7 @@
   "notif_watcher_title": "⚠️ Watcher stopped — tap for fix",
   "notif_watcher_body": "If the chip shows \"Watcher stopped\", go to the Settings tab → Restart watcher → the Dashboard chip should turn green \"Watcher running\". If it is still stopped, open Settings → View log and send a screenshot to the developer. Tap this card to open Settings.",
   "notif_guide_title": "📌 Watcher stopped? Fix it in 1 minute / Watcher বন্ধ? ১ মিনিটে ঠিক করো",
-  "notif_guide_body": "EN: If the chip shows \"Watcher stopped\", go to the Settings tab → Restart watcher → the Dashboard chip should turn green \"Watcher running\". If it is still stopped, open Settings → View log and send a screenshot to the developer.\n\nBN: Chip-এ \"Watcher stopped\" দেখালে Settings ট্যাবে যাও → Restart watcher চাপ দাও → Dashboard-এর chip সবুজ \"Watcher running\" হওয়ার কথা। তাও stopped থাকলে Settings → View log খুলে ডেভেলপারকে স্ক্রিনশট পাঠাও।"
+  "notif_guide_body": "EN: If the chip shows \"Watcher stopped\", go to the Settings tab → Restart watcher → the Dashboard chip should turn green \"Watcher running\". If it is still stopped, open Settings → View log and send a screenshot to the developer.\n\nBN: Chip-এ \"Watcher stopped\" দেখালে Settings ট্যাবে যাও → Restart watcher চাপ দাও → Dashboard-এর chip সবুজ \"Watcher running\" হওয়ার কথা। তাও stopped থাকলে Settings → View log খুলে ডেভেলপারকে স্ক্রিনশট পাঠাও।",
+  "notif_contact_title": "📌 Any problem? Contact the developer / কোনো সমস্যা? ডেভেলপারকে জানাও",
+  "notif_contact_body": "EN: Any problem with SBoost AI? Contact the developer on Telegram @Sifat770. Updates and downloads: channel @warmhub_a45g.\n\nBN: SBoost AI নিয়ে কোনো সমস্যা হলে Telegram-এ ডেভেলপারকে জানাও: @Sifat770। আপডেট আর ডাউনলোডের জন্য চ্যানেল: @warmhub_a45g।"
 }

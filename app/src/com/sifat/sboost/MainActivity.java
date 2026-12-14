@@ -3895,6 +3895,24 @@ public class MainActivity extends Activity {
             });
             content.addView(c);
         }
+        // PERMANENT pinned contact card (user order): always shown,
+        // never removed by mark-all-read. Tap opens Telegram.
+        {
+            LinearLayout c = card();
+            c.addView(notifTitleRow(s("notif_contact_title"), false));
+            TextView b = text(s("notif_contact_body"), 13, MUTED, false);
+            b.setPadding(0, dp(6), 0, 0);
+            c.addView(b);
+            TextView link = text(s("notif_tap_open"), 12, ACCENT, true);
+            link.setPadding(0, dp(8), 0, 0);
+            c.addView(link);
+            c.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    openUrl("https://t.me/Sifat770");
+                }
+            });
+            content.addView(c);
+        }
         // pinned dynamic alert: watcher stopped (disappears when running)
         if (watcherAlertActive()) {
             any = true;
