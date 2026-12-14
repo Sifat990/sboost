@@ -1,6 +1,6 @@
 {
-  "version": "v0.3.3",
-  "versionCode": 16,
-  "zipUrl": "https://github.com/Sifat990/sboost/releases/download/v0.3.3/SBoostAI_Module_v0.3.3.zip",
-  "changelog": "https://raw.githubusercontent.com/Sifat990/sboost/main/CHANGELOG.md"
+  "version": "v0.3.4",
+  "versionCode": 17,
+  "zipUrl": "https://github.com/Sifat990/sboost/releases/download/v0.3.4/SBoostAI_Module_v0.3.4.zip",
+  "changelog": "https://github.com/Sifat990/sboost/releases/tag/v0.3.4"
 }

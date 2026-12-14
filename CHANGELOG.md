@@ -1,5 +1,24 @@
 # SBoost AI Changelog
 
+## v0.3.4 (2026-12-14) — Flasher: all partitions + device verification
+- Flasher now detects **all partitions** under /dev/block/by-name
+  (slot-aware dedupe). Common partitions first (recovery, init_boot,
+  boot, vendor_boot, dtbo, vbmeta, vbmeta_system, vbmeta_vendor);
+  "Show all partitions" expands every other partition in red with a
+  search box when the list is long.
+- Advanced/dangerous partitions (super, userdata, modem, abl, ...)
+  require typing the partition name exactly before flashing.
+  Automatic backup still mandatory; flash is blocked with a clear
+  message if storage lacks space for the backup.
+- **Device verification before every flash** (best-effort): boot /
+  vendor_boot / dtbo / vbmeta headers parsed and compared with the
+  current partition header (type, header version, page size);
+  codename scan in first 1MB. Verdicts: VERIFIED for warm /
+  CANNOT VERIFY (plain .img files often carry no device name — extra
+  confirmation) / BLOCKED on mismatch. ROM zip device-assertion
+  check unchanged.
+- NOT device-tested.
+
 ## v0.3.3 (2026-12-14) — Network card jitter fix
 - Network info text used to vary between 1-4 lines as traffic
   changed (type / link speed / signal / live speed lines appeared

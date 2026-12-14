@@ -319,5 +319,22 @@
   "rom_zip_notzip": "That file is not a readable zip.",
   "rom_restore_none": "No backups found in Download/SBoost/Backup yet.",
   "rom_restore_title": "Restore backup",
-  "rom_restore_body": "Restore %s to partition %s? The current partition will be backed up first, then overwritten."
+  "rom_restore_body": "Restore %s to partition %s? The current partition will be backed up first, then overwritten.",
+  "rom_flash_common": "Common partitions",
+  "rom_flash_show_all": "Show all partitions (%s)",
+  "rom_flash_hide_all": "Hide advanced partitions",
+  "rom_flash_advanced_warn": "⚠ Advanced partitions — flashing these can brick the phone or erase data. Extra confirmation required.",
+  "rom_flash_search_hint": "Search partitions…",
+  "rom_flash_danger_title": "⚠ Dangerous partition: %s",
+  "rom_flash_danger_body": "%s is NOT a common partition. A wrong file here can brick the phone, destroy calibration/IMEI data or erase everything, and may be impossible to fix without a PC.\n\nA backup of the current partition is taken first. To continue, type the partition name exactly:",
+  "rom_flash_type_name_hint": "Type: %s",
+  "rom_flash_name_mismatch": "Name does not match — flash cancelled. Nothing was written.",
+  "rom_flash_no_backup_space": "Blocked: backing up %s needs %s but only %s is free on storage. Free up space first — flashing without a backup is not allowed.",
+  "rom_flash_partition_size": "Partition: %s (%s)",
+  "rom_flash_verify_ok": "✓ VERIFIED for this phone (warm): device evidence found in file and header matches current partition.",
+  "rom_flash_verify_cannot": "⚠ WARNING — cannot verify: this .img carries no device name (most plain .img files don't), so 100% verification is impossible. It may still work if it is really for warm. Flashing is at your own risk.",
+  "rom_flash_verify_blocked": "⛔ BLOCKED — wrong device / mismatch (%s). This file does not match your phone's current partition. Flashing it could brick the phone.",
+  "rom_flash_verify_extra_title": "⚠ Flash at your own risk?",
+  "rom_flash_verify_extra_body": "This file could not be verified for your phone. It may still work — but if it is for another phone, flashing can brick yours. A backup will be taken first.\n\nFlash at your own risk?",
+  "rom_flash_own_risk_button": "Flash at my own risk"
 }

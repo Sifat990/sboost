@@ -1,6 +1,6 @@
 {
-  "versionCode": 16,
-  "versionName": "0.3.3",
-  "apkUrl": "https://github.com/Sifat990/sboost/releases/download/v0.3.3/SBoostAI.apk",
-  "notes": "v0.3.3: Network card jitter fixed - info cards keep a stable height, live speed always shown and smoothed. Built-in Flasher for Redmi A4 5G (warm)."
+  "versionCode": 17,
+  "versionName": "0.3.4",
+  "apkUrl": "https://github.com/Sifat990/sboost/releases/download/v0.3.4/SBoostAI.apk",
+  "notes": "v0.3.4: Flasher can now choose ANY partition (common first, advanced behind warning + typed-name confirmation) with best-effort device verification before every flash."
 }

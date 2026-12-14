@@ -53,16 +53,23 @@ right-to-left. Log output stays English (it is diagnostics). Translations
 are community-quality and not yet native-speaker reviewed — corrections
 are welcome.
 
-## Features (v0.3.3)
+## Features (v0.3.4)
 - **Flasher tab** (Redmi A4 5G / Poco C75 5G "warm" only): pick any
-  recovery / init_boot / boot / vendor_boot / dtbo / vbmeta .img file
-  yourself - for any custom ROM - and flash it with automatic
-  partition backup first, live progress, sha256 read-back verify and
-  restore-from-backup. ROM zips are device-assertion verified
-  (wrong-device zips blocked) and installed in recovery - never faked
-  from Android. Reboot to Recovery / Fastboot buttons with
-  confirmation. On non-warm phones flashing/reboot are disabled for
-  safety. Language section unchanged (12 languages).
+  .img file yourself - for any custom ROM - and flash it to a common
+  partition (recovery / init_boot / boot / vendor_boot / dtbo /
+  vbmeta / vbmeta_system / vbmeta_vendor) or expand "Show all
+  partitions" to choose any other detected partition (red warning +
+  type-the-name confirmation for dangerous ones). Automatic
+  partition backup first (blocked if storage lacks backup space),
+  live progress, sha256 read-back verify, restore-from-backup.
+  **Device verification before every flash**: image header compared
+  with the current partition + codename scan — VERIFIED / CANNOT
+  VERIFY (extra confirmation; plain .img files often carry no device
+  name) / BLOCKED on mismatch. ROM zips are device-assertion
+  verified (wrong-device zips blocked) and installed in recovery -
+  never faked from Android. Reboot to Recovery / Fastboot buttons
+  with confirmation. On non-warm phones flashing/reboot are disabled
+  for safety. Language section unchanged (12 languages).
 
 - **CPU Frequency Control + Overclock max-lock** (v0.2.0): per-cluster min/max + governor, kernel-max ceiling, 45°C auto stock-restore, Restore stock.
 

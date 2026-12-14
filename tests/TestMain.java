@@ -280,13 +280,35 @@ public class TestMain {
         eq(SystemApps.exportFileName("My App!","com.x.y"),"My_App__com.x.y.apk","export filename");
 
 
-        // ---- v0.3.1 flasher safety
-        isTrue(Flasher.isSafePartition("recovery"),"safe recovery");
-        isTrue(Flasher.isSafePartition("init_boot"),"safe init_boot");
-        isTrue(!Flasher.isSafePartition("super"),"super never flashable");
-        isTrue(!Flasher.isSafePartition("userdata"),"userdata never");
-        isTrue(!Flasher.isSafePartition("preloader"),"preloader never");
-        isTrue(!Flasher.isSafePartition("system"),"system never");
+        // ---- v0.3.4 flasher grouping: common vs advanced/dangerous
+        isTrue(Flasher.isCommonPartition("recovery"),"common recovery");
+        isTrue(Flasher.isCommonPartition("init_boot"),"common init_boot");
+        isTrue(Flasher.isCommonPartition("vbmeta_system"),"common vbmeta_system");
+        isTrue(Flasher.isCommonPartition("vbmeta_vendor"),"common vbmeta_vendor");
+        isTrue(Flasher.isDangerousPartition("super"),"super dangerous");
+        isTrue(Flasher.isDangerousPartition("userdata"),"userdata dangerous");
+        isTrue(Flasher.isDangerousPartition("modem"),"modem dangerous");
+        isTrue(Flasher.isDangerousPartition("abl"),"abl dangerous");
+        isTrue(!Flasher.isDangerousPartition("boot"),"boot not dangerous");
+        isTrue(Flasher.isValidPartitionName("vbmeta_system"),"valid name");
+        isTrue(!Flasher.isValidPartitionName("../super"),"invalid traversal");
+        isTrue(!Flasher.isValidPartitionName("a b"),"invalid space");
+        isTrue(!Flasher.isValidPartitionName("a;rm"),"invalid shell");
+        // detect parse: slot dedupe, common first, advanced alpha
+        Flasher.Device dev = Flasher.parseDeviceOutput(
+            "SLOT=_b\nPART=recovery_a:100\nPART=recovery_b:200\n"
+            + "PART=boot_b:300\nPART=super:9000\nPART=abl_a:50\n"
+            + "PART=abl_b:60\nPART=modem:70\nPART=vbmeta_system_b:80\n");
+        eq(dev.slot,"_b","parse slot");
+        eq(dev.find("recovery").sizeBytes,200L,"dedupe current slot wins");
+        eq(dev.find("abl").sizeBytes,60L,"advanced dedupe slot");
+        eq(dev.partitions.get(0).name,"recovery","common first");
+        isTrue(Flasher.commonPartitions(dev).size()==3,"common count");
+        isTrue(Flasher.advancedPartitions(dev).size()==3,"advanced count");
+        eq(Flasher.advancedPartitions(dev).get(0).name,"abl","advanced alpha");
+        eq(Flasher.parseDfFreeBytes("/dev/block/dm-1 1000 400 600 40% /sdcard"),
+           600L*1024L,"df free parse");
+        eq(Flasher.parseDfFreeBytes("junk"),-1L,"df junk");
         eq(Flasher.partitionForKind("recovery"),"recovery","kind recovery");
         eq(Flasher.partitionForKind("rom"),null,"kind rom no partition");
         eq(Flasher.partitionForKind("gapps"),null,"kind gapps no partition");
@@ -298,7 +320,43 @@ public class TestMain {
         eq(Flasher.imgMagicBytes("<html>xx".getBytes(),8),"bad","magic html bad");
         eq(Flasher.partitionFromBackupName("recovery_a_20261214-151500.img"),"recovery","backup name recovery");
         eq(Flasher.partitionFromBackupName("init_boot_b_20261214-151500.img"),"init_boot","backup name init_boot");
-        eq(Flasher.partitionFromBackupName("super_a_20261214-151500.img"),null,"backup name super rejected");
+        eq(Flasher.partitionFromBackupName("super_a_20261214-151500.img"),"super","backup name super advanced");
+        eq(Flasher.partitionFromBackupName("vbmeta_system_b_20261214-151500.img"),"vbmeta_system","backup name vbmeta_system");
+        eq(Flasher.partitionFromBackupName("modem_20261214-151500.img"),"modem","backup name modem unslotted");
+        eq(Flasher.partitionFromBackupName("random.img"),null,"backup name no timestamp");
+        // ---- device verification (header parse + classify)
+        byte[] bootV4 = new byte[64];
+        System.arraycopy("ANDROID!".getBytes(),0,bootV4,0,8);
+        bootV4[40]=4; // header_version 4 (LE)
+        byte[] bootV3 = bootV4.clone(); bootV3[40]=3;
+        eq(Flasher.parseImgHeader(bootV4).kind,"boot","hdr boot kind");
+        eq(Flasher.parseImgHeader(bootV4).headerVersion,4,"hdr boot v4");
+        eq(Flasher.parseImgHeader(bootV4).pageSize,4096,"hdr boot page");
+        eq(Flasher.classifyImg(bootV4,bootV4,"boot",1000,2000).kind,
+           "cannot","classify header match no codename = cannot");
+        byte[] bootWarm = new byte[256];
+        System.arraycopy(bootV4,0,bootWarm,0,64);
+        System.arraycopy(" warm_global ".getBytes(),0,bootWarm,100,13);
+        eq(Flasher.classifyImg(bootWarm,bootV4,"boot",1000,2000).kind,
+           "verified","classify codename+header = verified");
+        eq(Flasher.classifyImg(bootV3,bootV4,"boot",1000,2000).kind,
+           "mismatch","classify header version mismatch blocked");
+        eq(Flasher.classifyImg(bootV4,bootV4,"vbmeta",1000,2000).kind,
+           "mismatch","classify type mismatch blocked");
+        eq(Flasher.classifyImg(bootV4,bootV4,"boot",3000,2000).kind,
+           "mismatch","classify too big blocked");
+        eq(Flasher.classifyImg("PK\u0003\u0004xxxx".getBytes(),null,
+           "boot",100,2000).kind,"mismatch","classify zip blocked");
+        byte[] vb = new byte[64];
+        System.arraycopy("AVB0".getBytes(),0,vb,0,4); vb[7]=1;
+        eq(Flasher.parseImgHeader(vb).kind,"vbmeta","hdr vbmeta");
+        eq(Flasher.classifyImg(vb,vb,"vbmeta_system",100,2000).kind,
+           "cannot","classify vbmeta_system cannot");
+        isTrue(Flasher.containsCodename("x warm_global y".getBytes()),
+           "codename scan");
+        isTrue(!Flasher.containsCodename("warmth".getBytes()),
+           "codename no false positive");
+        eq(Flasher.parseHexDump("41 4e 44").length,3,"hex dump parse");
         eq(Flasher.classifyZip("pre-device=warm\n",null,null).kind,"warm","zip metadata warm");
         eq(Flasher.classifyZip("pre-device=beryllium\n",null,null).kind,"other","zip metadata other");
         eq(Flasher.classifyZip(null,"assert(getprop(\"ro.product.device\") == \"warm\");",null).kind,"warm","zip updater warm");

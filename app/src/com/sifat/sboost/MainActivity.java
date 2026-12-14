@@ -2369,6 +2369,8 @@ public class MainActivity extends Activity {
     private TextView flashLog;
     private ProgressBar flashBar;
     private volatile boolean flashBusy = false;
+    private boolean flashShowAll = false;
+    private String flashFilter = "";
 
     private void buildRomTab() {
         final boolean warm = RomCatalog.isTargetDevice();
@@ -2473,56 +2475,126 @@ public class MainActivity extends Activity {
                 ui.post(new Runnable() {
                     @Override public void run() {
                         flashDevice = dev;
-                        if (flashPartRow == null || currentTab != 4) return;
-                        flashPartRow.removeAllViews();
-                        if (dev.partitions.isEmpty()) {
-                            flashPartRow.addView(text(
-                                    s("rom_flash_no_partitions"),
-                                    13, RED, false));
-                            return;
+                        if (flashDevice.find(flashPartition) == null
+                                && !flashDevice.partitions.isEmpty()) {
+                            flashPartition =
+                                    flashDevice.partitions.get(0).name;
                         }
-                        if (!dev.slot.isEmpty()) {
-                            flashPartRow.addView(text(
-                                    s("rom_flash_slot", dev.slot),
-                                    12, MUTED, false));
-                        }
-                        if (dev.find(flashPartition) == null) {
-                            flashPartition = dev.partitions.get(0).name;
-                        }
-                        LinearLayout chips = null;
-                        int i = 0;
-                        for (final Flasher.Partition part : dev.partitions) {
-                            if (i % 3 == 0) {
-                                chips = new LinearLayout(MainActivity.this);
-                                chips.setOrientation(LinearLayout.HORIZONTAL);
-                                flashPartRow.addView(chips);
-                            }
-                            boolean sel = part.name.equals(flashPartition);
-                            Button chip = actionButton(part.display()
-                                    + (sel ? " ✓" : ""));
-                            chip.setAlpha(sel ? 1f : 0.55f);
-                            chip.setOnClickListener(
-                                    new View.OnClickListener() {
-                                @Override public void onClick(View v) {
-                                    flashPartition = part.name;
-                                    refreshFlashPartitions();
-                                    updateFlashStatus();
-                                }
-                            });
-                            LinearLayout.LayoutParams lp =
-                                    new LinearLayout.LayoutParams(0,
-                                            ViewGroup.LayoutParams
-                                                    .WRAP_CONTENT, 1f);
-                            lp.rightMargin = dp(6);
-                            lp.topMargin = dp(6);
-                            chips.addView(chip, lp);
-                            i++;
-                        }
-                        updateFlashStatus();
+                        renderFlashPartitions();
                     }
                 });
             }
         }, "sboost-flash-detect").start();
+    }
+
+    /** Render common chips + optional advanced (all partitions) grid. */
+    private void renderFlashPartitions() {
+        if (flashPartRow == null || currentTab != 4) return;
+        flashPartRow.removeAllViews();
+        final Flasher.Device dev = flashDevice;
+        if (dev == null || dev.partitions.isEmpty()) {
+            flashPartRow.addView(text(s("rom_flash_no_partitions"),
+                    13, RED, false));
+            return;
+        }
+        if (!dev.slot.isEmpty()) {
+            flashPartRow.addView(text(s("rom_flash_slot", dev.slot),
+                    12, MUTED, false));
+        }
+        flashPartRow.addView(text(s("rom_flash_common"),
+                13, GOLD, true));
+        addPartitionChips(Flasher.commonPartitions(dev), 3, false);
+        final List<Flasher.Partition> advanced =
+                Flasher.advancedPartitions(dev);
+        if (!advanced.isEmpty()) {
+            Button toggle = actionButton(flashShowAll
+                    ? s("rom_flash_hide_all")
+                    : s("rom_flash_show_all",
+                            String.valueOf(advanced.size())));
+            toggle.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    flashShowAll = !flashShowAll;
+                    renderFlashPartitions();
+                }
+            });
+            flashPartRow.addView(toggle);
+            if (flashShowAll) {
+                TextView warn = text(s("rom_flash_advanced_warn"),
+                        12, RED, true);
+                warn.setPadding(0, dp(8), 0, dp(2));
+                flashPartRow.addView(warn);
+                if (advanced.size() > 20) {
+                    final EditText search = new EditText(this);
+                    search.setHint(s("rom_flash_search_hint"));
+                    search.setText(flashFilter);
+                    search.setTextColor(TEXT);
+                    search.setHintTextColor(MUTED);
+                    search.setSingleLine(true);
+                    search.addTextChangedListener(
+                            new android.text.TextWatcher() {
+                        @Override public void beforeTextChanged(
+                                CharSequence c, int a, int b, int n) {}
+                        @Override public void onTextChanged(
+                                CharSequence c, int a, int b, int n) {}
+                        @Override public void afterTextChanged(
+                                android.text.Editable e) {
+                            String f = e.toString().trim()
+                                    .toLowerCase(java.util.Locale.ROOT);
+                            if (!f.equals(flashFilter)) {
+                                flashFilter = f;
+                                renderFlashPartitions();
+                                // restore focus/cursor after re-render
+                                search.requestFocus();
+                                search.setSelection(
+                                        search.getText().length());
+                            }
+                        }
+                    });
+                    flashPartRow.addView(search);
+                }
+                List<Flasher.Partition> shown =
+                        new java.util.ArrayList<>();
+                for (Flasher.Partition part : advanced) {
+                    if (flashFilter.isEmpty() || part.name
+                            .toLowerCase(java.util.Locale.ROOT)
+                            .contains(flashFilter)) {
+                        shown.add(part);
+                    }
+                }
+                addPartitionChips(shown, 2, true);
+            }
+        }
+        updateFlashStatus();
+    }
+
+    private void addPartitionChips(List<Flasher.Partition> parts,
+            int perRow, boolean danger) {
+        LinearLayout chips = null;
+        int i = 0;
+        for (final Flasher.Partition part : parts) {
+            if (i % perRow == 0) {
+                chips = new LinearLayout(MainActivity.this);
+                chips.setOrientation(LinearLayout.HORIZONTAL);
+                flashPartRow.addView(chips);
+            }
+            boolean sel = part.name.equals(flashPartition);
+            Button chip = actionButton(part.display()
+                    + (sel ? " \u2713" : ""));
+            if (danger) chip.setTextColor(RED);
+            chip.setAlpha(sel ? 1f : 0.55f);
+            chip.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    flashPartition = part.name;
+                    renderFlashPartitions();
+                }
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            lp.rightMargin = dp(6);
+            lp.topMargin = dp(6);
+            chips.addView(chip, lp);
+            i++;
+        }
     }
 
     private void updateFlashStatus() {
@@ -2739,12 +2811,69 @@ public class MainActivity extends Activity {
             }
             return;
         }
+        // Async: device verification vs current partition header +
+        // backup-space check, then confirmation dialog.
+        final File img = flashFile;
+        new Thread(new Runnable() {
+            @Override public void run() {
+                byte[] head = Flasher.readHead(img, 1024 * 1024);
+                byte[] current = Flasher.readPartitionHeadBlocking(
+                        part, 8192);
+                final Flasher.ImgVerdict verdict = Flasher.classifyImg(
+                        head, current, part.name, img.length(),
+                        part.sizeBytes);
+                final long free = Flasher.freeBackupSpaceBlocking();
+                ui.post(new Runnable() {
+                    @Override public void run() {
+                        showFlashConfirm(part, verdict, free);
+                    }
+                });
+            }
+        }, "sboost-flash-verify").start();
+    }
+
+    private void showFlashConfirm(final Flasher.Partition part,
+            final Flasher.ImgVerdict verdict, long freeBytes) {
+        if ("mismatch".equals(verdict.kind)) {
+            String msg = s("rom_flash_verify_blocked", verdict.detail);
+            flashLogLine(msg);
+            if (flashStatus != null) {
+                flashStatus.setTextColor(RED);
+                flashStatus.setText(msg);
+            }
+            new AlertDialog.Builder(this)
+                    .setTitle(s("rom_flash_confirm_title"))
+                    .setMessage(msg)
+                    .setPositiveButton(s("rom_cancel"), null)
+                    .show();
+            return;
+        }
+        if (part.sizeBytes > 0 && freeBytes >= 0
+                && freeBytes < part.sizeBytes) {
+            String msg = s("rom_flash_no_backup_space", part.display(),
+                    Updater.formatBytes(part.sizeBytes),
+                    Updater.formatBytes(freeBytes));
+            flashLogLine(msg);
+            if (flashStatus != null) {
+                flashStatus.setTextColor(RED);
+                flashStatus.setText(msg);
+            }
+            new AlertDialog.Builder(this)
+                    .setTitle(s("rom_flash_confirm_title"))
+                    .setMessage(msg)
+                    .setPositiveButton(s("rom_cancel"), null)
+                    .show();
+            return;
+        }
         StringBuilder body = new StringBuilder(s(
                 "rom_flash_confirm_body", flashFileName,
                 Updater.formatBytes(flashFile.length()),
                 part.display(), part.display()));
+        body.append("\n\n").append(s("verified".equals(verdict.kind)
+                ? "rom_flash_verify_ok" : "rom_flash_verify_cannot"));
+        String magic = Flasher.imgMagic(flashFile);
         String expected = Flasher.expectedMagic(part.name);
-        if (!expected.equals(magic)) {
+        if (!"unknown".equals(expected) && !expected.equals(magic)) {
             body.append(s("rom_flash_magic_warn", part.name, magic));
         }
         int batt = batteryPercent();
@@ -2752,19 +2881,81 @@ public class MainActivity extends Activity {
             body.append(s("rom_flash_battery_warn",
                     String.valueOf(batt)));
         }
-        new AlertDialog.Builder(this)
-                .setTitle(s("rom_flash_confirm_title"))
-                .setMessage(body.toString())
+        final boolean danger = Flasher.isDangerousPartition(part.name);
+        final boolean cannotVerify = !"verified".equals(verdict.kind);
+        AlertDialog.Builder b = new AlertDialog.Builder(this)
+                .setTitle(danger
+                        ? s("rom_flash_danger_title", part.display())
+                        : s("rom_flash_confirm_title"))
                 .setNegativeButton(s("rom_cancel"), null)
                 .setPositiveButton(s("rom_flash_button"),
                         new android.content.DialogInterface
                                 .OnClickListener() {
                     @Override public void onClick(
                             android.content.DialogInterface d, int w) {
-                        runFlash(part);
+                        if (cannotVerify) {
+                            new AlertDialog.Builder(MainActivity.this)
+                                    .setTitle(s(
+                                        "rom_flash_verify_extra_title"))
+                                    .setMessage(s(
+                                        "rom_flash_verify_extra_body"))
+                                    .setNegativeButton(s("rom_cancel"),
+                                            null)
+                                    .setPositiveButton(
+                                            s("rom_flash_own_risk_button"),
+                                            new android.content
+                                                    .DialogInterface
+                                                    .OnClickListener() {
+                                        @Override public void onClick(
+                                                android.content
+                                                        .DialogInterface d2,
+                                                int w2) {
+                                            runFlash(part);
+                                        }
+                                    })
+                                    .show();
+                        } else {
+                            runFlash(part);
+                        }
                     }
-                })
-                .show();
+                });
+        if (danger) {
+            LinearLayout box = new LinearLayout(this);
+            box.setOrientation(LinearLayout.VERTICAL);
+            box.setPadding(dp(20), dp(8), dp(20), 0);
+            TextView tv = text(body.toString() + "\n\n"
+                    + s("rom_flash_danger_body", part.display()),
+                    14, TEXT, false);
+            box.addView(tv);
+            final EditText input = new EditText(this);
+            input.setHint(s("rom_flash_type_name_hint", part.name));
+            input.setSingleLine(true);
+            box.addView(input);
+            b.setView(box);
+            final AlertDialog dlg = b.create();
+            dlg.show();
+            // Flash button stays disabled until name typed exactly.
+            final Button ok = dlg.getButton(
+                    android.app.AlertDialog.BUTTON_POSITIVE);
+            if (ok != null) {
+                ok.setEnabled(false);
+                input.addTextChangedListener(
+                        new android.text.TextWatcher() {
+                    @Override public void beforeTextChanged(
+                            CharSequence c, int a, int n, int cnt) {}
+                    @Override public void onTextChanged(
+                            CharSequence c, int a, int n, int cnt) {}
+                    @Override public void afterTextChanged(
+                            android.text.Editable e) {
+                        ok.setEnabled(part.name.equals(
+                                e.toString().trim()));
+                    }
+                });
+            }
+        } else {
+            b.setMessage(body.toString());
+            b.show();
+        }
     }
 
     private Flasher.Progress flashProgress() {

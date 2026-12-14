@@ -5,7 +5,7 @@
 #  - thermal protection is NEVER touched or disabled
 #  - performance governor is NEVER locked; schedutil stays in charge
 
-SBOOST_VERSION="v0.3.3"
+SBOOST_VERSION="v0.3.4"
 SBOOST_DATA="${SBOOST_DATA_OVERRIDE:-/data/adb/sboost}"
 SBOOST_CONFIG="$SBOOST_DATA/config.conf"
 SBOOST_STATE="$SBOOST_DATA/state.conf"

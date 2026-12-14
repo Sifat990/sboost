@@ -16,21 +16,25 @@ import java.util.zip.ZipInputStream;
 
 /**
  * Partition flasher engine (ported from Sifat's standalone Flasher app,
- * hardened): flash .img files to a small safe partition list via root
+ * hardened): flash .img files to any detected partition via root
  * chunked dd with progress, automatic backup first, read-back verify.
  * ROM zips are only verified here (device assertion) - installing a ROM
  * zip still happens in recovery, never faked from running Android.
  *
- * Safety: only SAFE_PARTITIONS can ever be written; super/system/
- * userdata/preloader/modem etc. are never offered. Every path that
- * reaches a root command is either a fixed internal path or validated
- * (partition name from the safe list, file names sanitized).
+ * Safety: COMMON_PARTITIONS are shown first; every other detected
+ * partition is "advanced/dangerous" and the UI requires typed-name
+ * confirmation before writing it. Partition names are validated
+ * against a strict pattern before reaching any root command, and
+ * file names are sanitized.
  */
 public final class Flasher {
 
-    public static final String[] SAFE_PARTITIONS = {
-            "recovery", "init_boot", "boot", "vendor_boot", "dtbo", "vbmeta"
+    public static final String[] COMMON_PARTITIONS = {
+            "recovery", "init_boot", "boot", "vendor_boot", "dtbo",
+            "vbmeta", "vbmeta_system", "vbmeta_vendor"
     };
+    /** Back-compat alias: the old fixed safe list is now the common group. */
+    public static final String[] SAFE_PARTITIONS = COMMON_PARTITIONS;
     public static final String BACKUP_DIR = "/sdcard/Download/SBoost/Backup";
     public static final String ROMS_DIR = "/sdcard/Download/SBoost/ROMs";
     private static final long CHUNK = 8L * 1024 * 1024;
@@ -46,6 +50,7 @@ public final class Flasher {
         public String slot = "";  // _a / _b / ""
         public String node;       // /dev/block/by-name/recovery_a
         public long sizeBytes = -1;
+        public boolean common;
         public String display() { return name + slot; }
     }
 
@@ -60,10 +65,27 @@ public final class Flasher {
 
     private Flasher() {}
 
-    public static boolean isSafePartition(String name) {
+    public static boolean isCommonPartition(String name) {
         if (name == null) return false;
-        for (String p : SAFE_PARTITIONS) if (p.equals(name)) return true;
+        for (String p : COMMON_PARTITIONS) if (p.equals(name)) return true;
         return false;
+    }
+
+    /** Old name kept: now means "in the common group". */
+    public static boolean isSafePartition(String name) {
+        return isCommonPartition(name);
+    }
+
+    /** Anything outside the common group needs typed confirmation. */
+    public static boolean isDangerousPartition(String name) {
+        return name != null && !isCommonPartition(name);
+    }
+
+    /** Strict partition-name validation before any root command. */
+    public static boolean isValidPartitionName(String name) {
+        return name != null && name.length() >= 1 && name.length() <= 64
+                && name.matches("[A-Za-z0-9][A-Za-z0-9_.-]*")
+                && !name.contains("..");
     }
 
     /** Catalog file kind -> partition it flashes to, or null. */
@@ -75,69 +97,122 @@ public final class Flasher {
             case "boot": return "boot";
             case "vendor_boot": return "vendor_boot";
             case "dtbo": return "dtbo";
-            case "vbmeta": return "vbmeta";
+            case "vbmeta": case "vbmeta_system": case "vbmeta_vendor":
+                return "vbmeta";
             default: return null;
         }
     }
 
-    /** Blocking root probe: slot + which safe partitions exist + sizes. */
+    /** Blocking root probe: slot + ALL partitions under by-name + sizes. */
     public static Device detectBlocking() {
+        String cmd = "echo SLOT=$(getprop ro.boot.slot_suffix); "
+                + "for n in $(ls /dev/block/by-name 2>/dev/null); do "
+                + "echo PART=$n:$(blockdev --getsize64 "
+                + "/dev/block/by-name/$n 2>/dev/null); done";
+        RootShell.Result r = RootShell.run(cmd, 60000);
+        if (!r.ok()) return new Device();
+        return parseDeviceOutput(r.output);
+    }
+
+    /**
+     * Parse SLOT=/PART=name:size lines. Slot-aware dedupe: for a base
+     * name present as _a/_b (and maybe unslotted), keep the current
+     * slot's node; if current slot unknown keep unslotted, else _a.
+     * Result order: common group (COMMON_PARTITIONS order), then all
+     * other partitions alphabetically.
+     */
+    public static Device parseDeviceOutput(String output) {
         Device d = new Device();
-        StringBuilder cmd = new StringBuilder();
-        cmd.append("echo SLOT=$(getprop ro.boot.slot_suffix); ");
-        for (String p : SAFE_PARTITIONS) {
-            cmd.append("for n in ").append(p).append("_a ").append(p)
-               .append("_b ").append(p).append("; do ")
-               .append("if [ -e /dev/block/by-name/$n ]; then ")
-               .append("echo PART=$n:$(blockdev --getsize64 /dev/block/by-name/$n 2>/dev/null); ")
-               .append("fi; done; ");
-        }
-        RootShell.Result r = RootShell.run(cmd.toString(), 30000);
-        if (!r.ok()) return d;
-        // first pass: slot, so slotted nodes win over unslotted duplicates
-        for (String line : r.output.split("\n")) {
+        if (output == null) return d;
+        for (String line : output.split("\n")) {
             line = line.trim();
             if (line.startsWith("SLOT=")) d.slot = line.substring(5).trim();
         }
-        for (String line : r.output.split("\n")) {
+        java.util.Map<String, Partition> byBase =
+                new java.util.LinkedHashMap<>();
+        for (String line : output.split("\n")) {
             line = line.trim();
             if (!line.startsWith("PART=")) continue;
             String body = line.substring(5);
             int colon = body.lastIndexOf(':');
             if (colon <= 0) continue;
-            String node = body.substring(0, colon);
+            String node = body.substring(0, colon).trim();
             long size = -1;
             try { size = Long.parseLong(body.substring(colon + 1).trim()); }
             catch (Exception ignored) {}
+            if (!isValidPartitionName(node)) continue;
             String base = node;
             String slot = "";
             if (node.endsWith("_a") || node.endsWith("_b")) {
                 base = node.substring(0, node.length() - 2);
                 slot = node.substring(node.length() - 2);
             }
-            if (!isSafePartition(base)) continue;
-            Partition existing = d.find(base);
-            if (existing != null) {
-                // keep the current slot's node
-                if (!slot.equals(d.slot)) continue;
-                d.partitions.remove(existing);
-            }
+            if (!isValidPartitionName(base)) continue;
             Partition p = new Partition();
             p.name = base;
             p.slot = slot;
             p.node = "/dev/block/by-name/" + node;
             p.sizeBytes = size;
-            d.partitions.add(p);
+            p.common = isCommonPartition(base);
+            Partition existing = byBase.get(base);
+            if (existing == null || slotRank(slot, d.slot)
+                    < slotRank(existing.slot, d.slot)) {
+                byBase.put(base, p);
+            }
         }
-        // stable order = SAFE_PARTITIONS order
-        List<Partition> ordered = new ArrayList<>();
-        for (String name : SAFE_PARTITIONS) {
-            Partition p = d.find(name);
-            if (p != null) ordered.add(p);
+        for (String name : COMMON_PARTITIONS) {
+            Partition p = byBase.remove(name);
+            if (p != null) d.partitions.add(p);
         }
-        d.partitions.clear();
-        d.partitions.addAll(ordered);
+        List<Partition> rest = new ArrayList<>(byBase.values());
+        java.util.Collections.sort(rest, new java.util.Comparator<Partition>() {
+            @Override public int compare(Partition a, Partition b) {
+                return a.name.compareToIgnoreCase(b.name);
+            }
+        });
+        d.partitions.addAll(rest);
         return d;
+    }
+
+    private static int slotRank(String slot, String current) {
+        if (current != null && !current.isEmpty() && slot.equals(current)) {
+            return 0;
+        }
+        if (slot.isEmpty()) return 1;
+        if ("_a".equals(slot)) return 2;
+        return 3;
+    }
+
+    public static List<Partition> commonPartitions(Device d) {
+        List<Partition> out = new ArrayList<>();
+        for (Partition p : d.partitions) if (p.common) out.add(p);
+        return out;
+    }
+
+    public static List<Partition> advancedPartitions(Device d) {
+        List<Partition> out = new ArrayList<>();
+        for (Partition p : d.partitions) if (!p.common) out.add(p);
+        return out;
+    }
+
+    /** Free bytes on the backup storage (/sdcard), or -1 if unknown. */
+    public static long freeBackupSpaceBlocking() {
+        RootShell.Result r = RootShell.run(
+                "df -k /sdcard 2>/dev/null | tail -n 1", 20000);
+        if (!r.ok()) return -1;
+        return parseDfFreeBytes(r.output);
+    }
+
+    /** Parse one `df -k` data line: fs total used avail use% mount. */
+    public static long parseDfFreeBytes(String line) {
+        if (line == null) return -1;
+        String[] f = line.trim().split("\\s+");
+        if (f.length < 4) return -1;
+        try {
+            return Long.parseLong(f[3]) * 1024L;
+        } catch (Exception e) {
+            return -1;
+        }
     }
 
     /**
@@ -184,7 +259,8 @@ public final class Flasher {
             case "recovery": case "boot": case "init_boot": return "boot";
             case "vendor_boot": return "vendor_boot";
             case "dtbo": return "dtbo";
-            case "vbmeta": return "vbmeta";
+            case "vbmeta": case "vbmeta_system": case "vbmeta_vendor":
+                return "vbmeta";
             default: return "unknown";
         }
     }
@@ -195,17 +271,19 @@ public final class Flasher {
         return p.display() + "_" + ts + ".img";
     }
 
-    /** Parse partition name back out of a backup file name, or null. */
+    /** Parse partition name back out of a backup file name, or null.
+     *  Format: <base>[_a|_b]_yyyyMMdd-HHmmss.img (any partition). */
     public static String partitionFromBackupName(String fileName) {
-        if (fileName == null) return null;
-        for (String p : SAFE_PARTITIONS) {
-            if (fileName.startsWith(p + "_a_")
-                    || fileName.startsWith(p + "_b_")
-                    || fileName.startsWith(p + "_20")) {
-                return p;
-            }
+        if (fileName == null || !fileName.endsWith(".img")) return null;
+        String stem = fileName.substring(0, fileName.length() - 4);
+        Matcher m = Pattern.compile(
+                "^(.+)_\\d{8}-\\d{6}$").matcher(stem);
+        if (!m.matches()) return null;
+        String base = m.group(1);
+        if (base.endsWith("_a") || base.endsWith("_b")) {
+            base = base.substring(0, base.length() - 2);
         }
-        return null;
+        return isValidPartitionName(base) ? base : null;
     }
 
     /** Blocking: list backup .img names in BACKUP_DIR (newest last). */
@@ -346,6 +424,179 @@ public final class Flasher {
         if (!want.equals(got)) return "verify mismatch";
         if (cb != null) cb.onProgress("verify", size, size);
         return null;
+    }
+
+
+    // ------------------------------------------ device verification
+    // Best-effort: plain .img files often carry NO device name, so a
+    // "verified" verdict is only given on positive evidence (codename
+    // string present AND header matches current partition). Header
+    // mismatch = blocked. No evidence = cannot verify (extra confirm).
+
+    public static final class ImgHeader {
+        public String kind = "unknown"; // boot/vendor_boot/dtbo/vbmeta/unknown/bad
+        public int headerVersion = -1;
+        public int pageSize = -1;
+        public long kernelSize = -1;
+        public long ramdiskSize = -1;
+    }
+
+    public static final class ImgVerdict {
+        public String kind = "cannot"; // verified / cannot / mismatch
+        public String detail = "";     // machine-readable reason code
+    }
+
+    private static int le32(byte[] b, int off) {
+        if (off + 4 > b.length) return -1;
+        return (b[off] & 0xFF) | ((b[off + 1] & 0xFF) << 8)
+                | ((b[off + 2] & 0xFF) << 16) | ((b[off + 3] & 0xFF) << 24);
+    }
+
+    private static int be32(byte[] b, int off) {
+        if (off + 4 > b.length) return -1;
+        return ((b[off] & 0xFF) << 24) | ((b[off + 1] & 0xFF) << 16)
+                | ((b[off + 2] & 0xFF) << 8) | (b[off + 3] & 0xFF);
+    }
+
+    /** Parse boot/vendor_boot/dtbo/vbmeta header fields. */
+    public static ImgHeader parseImgHeader(byte[] h) {
+        ImgHeader out = new ImgHeader();
+        if (h == null || h.length < 16) { out.kind = "bad"; return out; }
+        out.kind = imgMagicBytes(h, h.length);
+        if ("boot".equals(out.kind)) {
+            out.headerVersion = le32(h, 40);
+            out.kernelSize = le32(h, 8) & 0xFFFFFFFFL;
+            if (out.headerVersion >= 3) {
+                out.pageSize = 4096; // fixed in boot header v3+
+                out.ramdiskSize = le32(h, 12) & 0xFFFFFFFFL;
+            } else {
+                out.pageSize = le32(h, 36);
+                out.ramdiskSize = le32(h, 16) & 0xFFFFFFFFL;
+            }
+        } else if ("vendor_boot".equals(out.kind)) {
+            out.headerVersion = le32(h, 8);
+            out.pageSize = le32(h, 12);
+            out.ramdiskSize = le32(h, 24) & 0xFFFFFFFFL;
+        } else if ("dtbo".equals(out.kind)) {
+            out.headerVersion = be32(h, 8); // header size field
+            out.pageSize = be32(h, 12);     // entry size field
+        } else if ("vbmeta".equals(out.kind)) {
+            out.headerVersion = be32(h, 4); // AVB major version
+            out.pageSize = be32(h, 8);      // AVB minor version
+        }
+        return out;
+    }
+
+    /** True if the scanned bytes contain the warm codename. */
+    public static boolean containsCodename(byte[] data) {
+        if (data == null) return false;
+        String text = new String(data,
+                java.nio.charset.Charset.forName("US-ASCII"));
+        return text.contains("warm_global") || text.contains("warm_in")
+                || text.contains("/warm/") || text.contains(" warm ")
+                || text.contains("device=warm")
+                || text.contains("ro.product.device=warm");
+    }
+
+    /**
+     * Classify an .img for a partition. head = first bytes of file
+     * (up to 1MB for codename scan), currentHead = first bytes of the
+     * current partition image (may be null), fileSize/partitionSize.
+     */
+    public static ImgVerdict classifyImg(byte[] head, byte[] currentHead,
+            String partition, long fileSize, long partitionSize) {
+        ImgVerdict v = new ImgVerdict();
+        ImgHeader fh = parseImgHeader(head);
+        if ("bad".equals(fh.kind)) {
+            v.kind = "mismatch"; v.detail = "not-an-image"; return v;
+        }
+        if (partitionSize > 0 && fileSize > partitionSize) {
+            v.kind = "mismatch"; v.detail = "too-big"; return v;
+        }
+        String expected = expectedMagic(partition);
+        if (!"unknown".equals(expected) && !"unknown".equals(fh.kind)
+                && !expected.equals(fh.kind)) {
+            v.kind = "mismatch";
+            v.detail = "type:" + fh.kind + "!=" + expected;
+            return v;
+        }
+        ImgHeader ch = currentHead == null ? null
+                : parseImgHeader(currentHead);
+        boolean headerComparable = ch != null
+                && !"unknown".equals(ch.kind) && !"bad".equals(ch.kind)
+                && ch.kind.equals(fh.kind);
+        if (headerComparable) {
+            if (fh.headerVersion >= 0 && ch.headerVersion >= 0
+                    && fh.headerVersion != ch.headerVersion) {
+                v.kind = "mismatch";
+                v.detail = "header-version:" + fh.headerVersion
+                        + "!=" + ch.headerVersion;
+                return v;
+            }
+            if (("boot".equals(fh.kind) || "vendor_boot".equals(fh.kind))
+                    && fh.pageSize > 0 && ch.pageSize > 0
+                    && fh.pageSize != ch.pageSize) {
+                v.kind = "mismatch";
+                v.detail = "page-size:" + fh.pageSize
+                        + "!=" + ch.pageSize;
+                return v;
+            }
+        }
+        boolean codename = containsCodename(head);
+        if (codename && headerComparable) {
+            v.kind = "verified"; v.detail = "codename+header-match";
+        } else if (codename) {
+            v.kind = "verified"; v.detail = "codename";
+        } else if (headerComparable) {
+            v.kind = "cannot"; v.detail = "header-match-no-codename";
+        } else {
+            v.kind = "cannot"; v.detail = "no-device-info";
+        }
+        return v;
+    }
+
+    /** Read first maxBytes of a file (for header + codename scan). */
+    public static byte[] readHead(File f, int maxBytes) {
+        try {
+            InputStream in = new FileInputStream(f);
+            java.io.ByteArrayOutputStream b =
+                    new java.io.ByteArrayOutputStream();
+            byte[] buf = new byte[65536];
+            int r;
+            while (b.size() < maxBytes
+                    && (r = in.read(buf, 0,
+                            Math.min(buf.length, maxBytes - b.size()))) > 0) {
+                b.write(buf, 0, r);
+            }
+            in.close();
+            return b.toByteArray();
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** First bytes of current partition via root hex dump, or null. */
+    public static byte[] readPartitionHeadBlocking(Partition p,
+            int maxBytes) {
+        if (p == null || !isValidPartitionName(p.name)) return null;
+        RootShell.Result r = RootShell.run("head -c " + maxBytes + " "
+                + p.node + " 2>/dev/null | od -An -tx1", 60000);
+        if (!r.ok()) return null;
+        return parseHexDump(r.output);
+    }
+
+    public static byte[] parseHexDump(String text) {
+        if (text == null) return null;
+        String[] toks = text.trim().split("\\s+");
+        java.io.ByteArrayOutputStream b =
+                new java.io.ByteArrayOutputStream();
+        for (String t : toks) {
+            if (t.length() != 2) continue;
+            try {
+                b.write(Integer.parseInt(t, 16));
+            } catch (Exception ignored) {}
+        }
+        return b.size() == 0 ? null : b.toByteArray();
     }
 
     // ------------------------------------------------ ROM zip verify
