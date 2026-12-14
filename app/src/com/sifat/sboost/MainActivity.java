@@ -7,6 +7,8 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.SharedPreferences;
+import android.database.Cursor;
+import android.provider.OpenableColumns;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
@@ -59,6 +61,8 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.Collections;
@@ -2320,6 +2324,19 @@ public class MainActivity extends Activity {
     private final AtomicBoolean romCancel = new AtomicBoolean(false);
     private volatile boolean romBusy = false;
 
+    // flasher state (ROM tab)
+    private static final int REQ_PICK_IMG = 71;
+    private static final int REQ_PICK_ZIP = 72;
+    private Flasher.Device flashDevice;
+    private String flashPartition = "recovery";
+    private File flashFile;          // staged img (app-readable)
+    private String flashFileName = "";
+    private LinearLayout flashPartRow;
+    private TextView flashStatus;
+    private TextView flashLog;
+    private ProgressBar flashBar;
+    private volatile boolean flashBusy = false;
+
     private void buildRomTab() {
         final boolean warm = RomCatalog.isTargetDevice();
         content.addView(sectionTitle(s("rom_section")));
@@ -2336,6 +2353,8 @@ public class MainActivity extends Activity {
         noAuto.setPadding(0, dp(8), 0, 0);
         head.addView(noAuto);
         content.addView(head);
+
+        content.addView(buildFlasherCard(warm));
 
         final LinearLayout list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
@@ -2480,6 +2499,27 @@ public class MainActivity extends Activity {
             });
             row.addView(br, new LinearLayout.LayoutParams(
                     0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            if (Flasher.partitionForKind(f.kind) != null
+                    && f.fileName.toLowerCase(Locale.ROOT)
+                            .endsWith(".img")) {
+                Button fl = actionButton(s("rom_flash_button"));
+                fl.setEnabled(warm);
+                if (!warm) fl.setAlpha(0.4f);
+                fl.setOnClickListener(new View.OnClickListener() {
+                    @Override public void onClick(View v) {
+                        if (romBusy || flashBusy) return;
+                        flashCatalogFile(f, dl, bar, status);
+                    }
+                });
+                LinearLayout.LayoutParams flp =
+                        new LinearLayout.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                                ViewGroup.LayoutParams.WRAP_CONTENT);
+                flp.topMargin = dp(8);
+                parent.addView(row);
+                parent.addView(fl, flp);
+                return;
+            }
         } else {
             Button open = actionButton(s("folder".equals(f.kind)
                     ? "rom_open_folder" : "rom_open_browser"));
@@ -2495,6 +2535,12 @@ public class MainActivity extends Activity {
 
     private void startRomDownload(final RomCatalog.RomFile f,
             final Button dl, final ProgressBar bar, final TextView status) {
+        startRomDownload(f, dl, bar, status, null);
+    }
+
+    private void startRomDownload(final RomCatalog.RomFile f,
+            final Button dl, final ProgressBar bar, final TextView status,
+            final Runnable onSuccess) {
         romBusy = true;
         romCancel.set(false);
         dl.setText(s("update_cancel"));
@@ -2575,10 +2621,551 @@ public class MainActivity extends Activity {
                                 + " (" + Updater.formatBytes(dest.length())
                                 + ")");
                         dl.setText(s("rom_download"));
+                        if (onSuccess != null) onSuccess.run();
                     }
                 });
             }
         }, "sboost-rom-dl").start();
+    }
+
+    // ------------------------------------------------ Flasher (ROM tab)
+    private LinearLayout buildFlasherCard(final boolean warm) {
+        LinearLayout c = card();
+        c.addView(text(s("rom_flash_section"), 16, TEXT, true));
+        TextView desc = text(s("rom_flash_desc"), 12, MUTED, false);
+        desc.setPadding(0, dp(6), 0, dp(4));
+        c.addView(desc);
+        flashPartRow = new LinearLayout(this);
+        flashPartRow.setOrientation(LinearLayout.VERTICAL);
+        c.addView(flashPartRow);
+        flashStatus = text("", 13, GOLD, false);
+        flashStatus.setPadding(0, dp(8), 0, 0);
+        c.addView(flashStatus);
+        flashBar = new ProgressBar(this, null,
+                android.R.attr.progressBarStyleHorizontal);
+        flashBar.setMax(100);
+        flashBar.setVisibility(View.GONE);
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(14));
+        blp.topMargin = dp(8);
+        flashBar.setLayoutParams(blp);
+        c.addView(flashBar);
+        LinearLayout row1 = new LinearLayout(this);
+        row1.setOrientation(LinearLayout.HORIZONTAL);
+        Button pickImg = actionButton(s("rom_flash_pick_img"));
+        Button pickZip = actionButton(s("rom_flash_pick_zip"));
+        pickImg.setEnabled(warm); pickZip.setEnabled(warm);
+        if (!warm) { pickImg.setAlpha(0.4f); pickZip.setAlpha(0.4f); }
+        pickImg.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { pickFile(REQ_PICK_IMG); }
+        });
+        pickZip.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { pickFile(REQ_PICK_ZIP); }
+        });
+        LinearLayout.LayoutParams half = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        half.rightMargin = dp(8);
+        row1.addView(pickImg, half);
+        row1.addView(pickZip, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        c.addView(row1);
+        Button restore = actionButton(s("rom_flash_restore"));
+        restore.setEnabled(warm);
+        if (!warm) restore.setAlpha(0.4f);
+        restore.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { showRestoreList(); }
+        });
+        c.addView(restore);
+        flashLog = text("", 12, MUTED, false);
+        flashLog.setPadding(0, dp(8), 0, 0);
+        c.addView(flashLog);
+        refreshFlashPartitions();
+        return c;
+    }
+
+    private void refreshFlashPartitions() {
+        new Thread(new Runnable() {
+            @Override public void run() {
+                final Flasher.Device dev = Flasher.detectBlocking();
+                ui.post(new Runnable() {
+                    @Override public void run() {
+                        flashDevice = dev;
+                        if (flashPartRow == null || currentTab != 4) return;
+                        flashPartRow.removeAllViews();
+                        if (dev.partitions.isEmpty()) {
+                            flashPartRow.addView(text(
+                                    s("rom_flash_no_partitions"),
+                                    13, RED, false));
+                            return;
+                        }
+                        if (!dev.slot.isEmpty()) {
+                            flashPartRow.addView(text(
+                                    s("rom_flash_slot", dev.slot),
+                                    12, MUTED, false));
+                        }
+                        if (dev.find(flashPartition) == null) {
+                            flashPartition = dev.partitions.get(0).name;
+                        }
+                        LinearLayout chips = null;
+                        int i = 0;
+                        for (final Flasher.Partition part : dev.partitions) {
+                            if (i % 3 == 0) {
+                                chips = new LinearLayout(MainActivity.this);
+                                chips.setOrientation(LinearLayout.HORIZONTAL);
+                                flashPartRow.addView(chips);
+                            }
+                            boolean sel = part.name.equals(flashPartition);
+                            Button chip = actionButton(part.display()
+                                    + (sel ? " ✓" : ""));
+                            chip.setAlpha(sel ? 1f : 0.55f);
+                            chip.setOnClickListener(
+                                    new View.OnClickListener() {
+                                @Override public void onClick(View v) {
+                                    flashPartition = part.name;
+                                    refreshFlashPartitions();
+                                    updateFlashStatus();
+                                }
+                            });
+                            LinearLayout.LayoutParams lp =
+                                    new LinearLayout.LayoutParams(0,
+                                            ViewGroup.LayoutParams
+                                                    .WRAP_CONTENT, 1f);
+                            lp.rightMargin = dp(6);
+                            lp.topMargin = dp(6);
+                            chips.addView(chip, lp);
+                            i++;
+                        }
+                        updateFlashStatus();
+                    }
+                });
+            }
+        }, "sboost-flash-detect").start();
+    }
+
+    private void updateFlashStatus() {
+        if (flashStatus == null) return;
+        StringBuilder sb = new StringBuilder();
+        sb.append(s("rom_flash_partition", flashPartition));
+        if (flashFile != null) {
+            sb.append("\n").append(s("rom_flash_selected", flashFileName,
+                    Updater.formatBytes(flashFile.length())));
+        }
+        flashStatus.setText(sb.toString());
+    }
+
+    private void flashLogLine(final String line) {
+        ui.post(new Runnable() {
+            @Override public void run() {
+                if (flashLog != null) {
+                    flashLog.append(line + "\n");
+                }
+            }
+        });
+    }
+
+    private void pickFile(int req) {
+        if (flashBusy || romBusy) return;
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("*/*");
+        try {
+            startActivityForResult(i, req);
+        } catch (Exception e) {
+            Toast.makeText(this, e.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private String pickedName(Uri uri) {
+        try {
+            Cursor cur = getContentResolver().query(uri, null, null,
+                    null, null);
+            if (cur != null) {
+                int idx = cur.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                if (cur.moveToFirst() && idx >= 0) {
+                    String n = cur.getString(idx);
+                    cur.close();
+                    return n == null ? "file.img" : n;
+                }
+                cur.close();
+            }
+        } catch (Exception ignored) {}
+        return "file.img";
+    }
+
+    @Override
+    protected void onActivityResult(int req, int res, Intent data) {
+        super.onActivityResult(req, res, data);
+        if (res != RESULT_OK || data == null || data.getData() == null) {
+            return;
+        }
+        final Uri uri = data.getData();
+        if (req == REQ_PICK_IMG) stagePickedImg(uri);
+        else if (req == REQ_PICK_ZIP) verifyPickedZip(uri);
+    }
+
+    private void stagePickedImg(final Uri uri) {
+        final String name = pickedName(uri);
+        flashLogLine(s("rom_flash_copying") + " " + name);
+        new Thread(new Runnable() {
+            @Override public void run() {
+                try {
+                    File dst = new File(getFilesDir(), "flash_staging.img");
+                    InputStream in = getContentResolver()
+                            .openInputStream(uri);
+                    if (in == null) throw new Exception("no stream");
+                    FileOutputStream out = new FileOutputStream(dst);
+                    byte[] buf = new byte[1024 * 1024];
+                    int r;
+                    long total = 0;
+                    while ((r = in.read(buf)) > 0) {
+                        total += r;
+                        if (total > Flasher.MAX_IMG_BYTES) {
+                            out.close(); in.close(); dst.delete();
+                            flashLogLine(s("rom_flash_file_too_large"));
+                            return;
+                        }
+                        out.write(buf, 0, r);
+                    }
+                    out.close(); in.close();
+                    flashFile = dst;
+                    flashFileName = name;
+                    ui.post(new Runnable() {
+                        @Override public void run() {
+                            updateFlashStatus();
+                            confirmFlash();
+                        }
+                    });
+                } catch (final Exception e) {
+                    flashLogLine(s("rom_flash_copy_failed",
+                            String.valueOf(e.getMessage())));
+                }
+            }
+        }, "sboost-flash-stage").start();
+    }
+
+    private void verifyPickedZip(final Uri uri) {
+        flashLogLine(s("rom_zip_checking"));
+        new Thread(new Runnable() {
+            @Override public void run() {
+                Flasher.ZipVerdict v;
+                try {
+                    InputStream in = getContentResolver()
+                            .openInputStream(uri);
+                    v = Flasher.verifyRomZip(in);
+                } catch (Exception e) {
+                    v = new Flasher.ZipVerdict();
+                    v.kind = "notzip";
+                }
+                final Flasher.ZipVerdict verdict = v;
+                ui.post(new Runnable() {
+                    @Override public void run() {
+                        String msg;
+                        int color = GOLD;
+                        if ("warm".equals(verdict.kind)) {
+                            msg = s("rom_zip_warm");
+                            color = GREEN;
+                        } else if ("other".equals(verdict.kind)) {
+                            msg = s("rom_zip_other",
+                                    verdict.devices.isEmpty()
+                                            ? "?" : verdict.devices);
+                            color = RED;
+                        } else if ("notzip".equals(verdict.kind)) {
+                            msg = s("rom_zip_notzip");
+                            color = RED;
+                        } else {
+                            msg = s("rom_zip_unknown");
+                            color = RED;
+                        }
+                        if (flashStatus != null) {
+                            flashStatus.setTextColor(color);
+                            flashStatus.setText(msg);
+                        }
+                        flashLogLine(msg);
+                        if ("warm".equals(verdict.kind)) {
+                            new AlertDialog.Builder(MainActivity.this)
+                                    .setTitle(s("rom_flash_pick_zip"))
+                                    .setMessage(msg)
+                                    .setNegativeButton(s("rom_cancel"), null)
+                                    .setPositiveButton(
+                                            s("rom_reboot_recovery"),
+                                            new android.content
+                                                    .DialogInterface
+                                                    .OnClickListener() {
+                                        @Override public void onClick(
+                                                android.content
+                                                        .DialogInterface d,
+                                                int w) {
+                                            confirmReboot("recovery",
+                                                    s("rom_reboot_recovery"));
+                                        }
+                                    })
+                                    .show();
+                        }
+                    }
+                });
+            }
+        }, "sboost-zip-verify").start();
+    }
+
+    private int batteryPercent() {
+        try {
+            IntentFilter f = new IntentFilter(Intent.ACTION_BATTERY_CHANGED);
+            Intent b = registerReceiver(null, f);
+            if (b == null) return -1;
+            int level = b.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
+            int scale = b.getIntExtra(BatteryManager.EXTRA_SCALE, -1);
+            if (level < 0 || scale <= 0) return -1;
+            return level * 100 / scale;
+        } catch (Exception e) {
+            return -1;
+        }
+    }
+
+    /** Checks + confirmation, then backup -> flash -> verify. */
+    private void confirmFlash() {
+        if (flashBusy) return;
+        if (!RomCatalog.isTargetDevice()) {
+            flashLogLine(s("rom_flash_wrong_device_block"));
+            return;
+        }
+        if (flashFile == null || !flashFile.exists()) return;
+        final Flasher.Partition part = flashDevice == null ? null
+                : flashDevice.find(flashPartition);
+        if (part == null) {
+            flashLogLine(s("rom_flash_no_partitions"));
+            return;
+        }
+        String magic = Flasher.imgMagic(flashFile);
+        if ("bad".equals(magic)) {
+            flashLogLine(s("rom_flash_bad_file"));
+            if (flashStatus != null) {
+                flashStatus.setTextColor(RED);
+                flashStatus.setText(s("rom_flash_bad_file"));
+            }
+            return;
+        }
+        if (part.sizeBytes > 0 && flashFile.length() > part.sizeBytes) {
+            String msg = s("rom_flash_too_big",
+                    Updater.formatBytes(flashFile.length()),
+                    part.display(),
+                    Updater.formatBytes(part.sizeBytes));
+            flashLogLine(msg);
+            if (flashStatus != null) {
+                flashStatus.setTextColor(RED);
+                flashStatus.setText(msg);
+            }
+            return;
+        }
+        StringBuilder body = new StringBuilder(s(
+                "rom_flash_confirm_body", flashFileName,
+                Updater.formatBytes(flashFile.length()),
+                part.display(), part.display()));
+        String expected = Flasher.expectedMagic(part.name);
+        if (!expected.equals(magic)) {
+            body.append(s("rom_flash_magic_warn", part.name, magic));
+        }
+        int batt = batteryPercent();
+        if (batt >= 0 && batt < 40) {
+            body.append(s("rom_flash_battery_warn",
+                    String.valueOf(batt)));
+        }
+        new AlertDialog.Builder(this)
+                .setTitle(s("rom_flash_confirm_title"))
+                .setMessage(body.toString())
+                .setNegativeButton(s("rom_cancel"), null)
+                .setPositiveButton(s("rom_flash_button"),
+                        new android.content.DialogInterface
+                                .OnClickListener() {
+                    @Override public void onClick(
+                            android.content.DialogInterface d, int w) {
+                        runFlash(part);
+                    }
+                })
+                .show();
+    }
+
+    private Flasher.Progress flashProgress() {
+        return new Flasher.Progress() {
+            @Override public void onProgress(final String phase,
+                    final long done, final long total) {
+                ui.post(new Runnable() {
+                    @Override public void run() {
+                        if (flashBar == null) return;
+                        flashBar.setVisibility(View.VISIBLE);
+                        int pct = total > 0
+                                ? (int) (done * 100 / total) : 0;
+                        flashBar.setProgress(pct);
+                        String phaseLabel = s("backup".equals(phase)
+                                ? "rom_flash_phase_backup"
+                                : "verify".equals(phase)
+                                        ? "rom_flash_phase_verify"
+                                        : "rom_flash_phase_flash");
+                        if (flashStatus != null) {
+                            flashStatus.setTextColor(GOLD);
+                            flashStatus.setText(s("rom_flash_progress",
+                                    phaseLabel, String.valueOf(pct),
+                                    Updater.formatBytes(done),
+                                    Updater.formatBytes(total)));
+                        }
+                    }
+                });
+            }
+            @Override public void onLog(String line) {
+                flashLogLine(line);
+            }
+        };
+    }
+
+    private void runFlash(final Flasher.Partition part) {
+        if (flashBusy || flashFile == null) return;
+        flashBusy = true;
+        final File img = flashFile;
+        final String name = flashFileName;
+        new Thread(new Runnable() {
+            @Override public void run() {
+                flashLogLine(s("rom_flash_backup_first", part.display()));
+                String backup = Flasher.backupBlocking(part,
+                        flashProgress());
+                if (backup == null) {
+                    flashLogLine(s("rom_flash_backup_failed"));
+                    finishFlash(false, s("rom_flash_backup_failed"));
+                    return;
+                }
+                flashLogLine(s("rom_flash_backup_done", backup));
+                flashLogLine(s("rom_flash_writing", part.display()));
+                String err = Flasher.flashBlocking(img,
+                        img.getAbsolutePath(), part, flashProgress());
+                if (err != null) {
+                    String msg = s("rom_flash_failed", err);
+                    flashLogLine(msg);
+                    finishFlash(false, msg);
+                    return;
+                }
+                flashLogLine(s("rom_flash_verifying"));
+                String msg = s("rom_flash_done", part.display());
+                flashLogLine(msg + " (" + name + ")");
+                finishFlash(true, msg);
+            }
+        }, "sboost-flash").start();
+    }
+
+    private void finishFlash(final boolean ok, final String msg) {
+        ui.post(new Runnable() {
+            @Override public void run() {
+                flashBusy = false;
+                if (flashBar != null) {
+                    flashBar.setProgress(ok ? 100 : 0);
+                }
+                if (flashStatus != null) {
+                    flashStatus.setTextColor(ok ? GREEN : RED);
+                    flashStatus.setText(msg);
+                }
+                Toast.makeText(MainActivity.this, msg,
+                        Toast.LENGTH_LONG).show();
+            }
+        });
+    }
+
+    private void showRestoreList() {
+        if (flashBusy || romBusy) return;
+        new Thread(new Runnable() {
+            @Override public void run() {
+                final List<String> backups =
+                        Flasher.listBackupsBlocking();
+                ui.post(new Runnable() {
+                    @Override public void run() {
+                        if (backups.isEmpty()) {
+                            flashLogLine(s("rom_restore_none"));
+                            Toast.makeText(MainActivity.this,
+                                    s("rom_restore_none"),
+                                    Toast.LENGTH_LONG).show();
+                            return;
+                        }
+                        final String[] items = backups.toArray(
+                                new String[0]);
+                        new AlertDialog.Builder(MainActivity.this)
+                                .setTitle(s("rom_restore_title"))
+                                .setItems(items,
+                                        new android.content
+                                                .DialogInterface
+                                                .OnClickListener() {
+                                    @Override public void onClick(
+                                            android.content
+                                                    .DialogInterface d,
+                                            int which) {
+                                        stageRestore(items[which]);
+                                    }
+                                })
+                                .setNegativeButton(s("rom_cancel"), null)
+                                .show();
+                    }
+                });
+            }
+        }, "sboost-restore-list").start();
+    }
+
+    private void stageRestore(final String backupName) {
+        final String partName =
+                Flasher.partitionFromBackupName(backupName);
+        if (partName == null) return;
+        flashPartition = partName;
+        flashLogLine(s("rom_flash_copying") + " " + backupName);
+        new Thread(new Runnable() {
+            @Override public void run() {
+                File dst = new File(getFilesDir(), "flash_staging.img");
+                RootShell.Result r = RootShell.run(
+                        "cp '" + Flasher.BACKUP_DIR + "/" + backupName
+                                + "' '" + dst.getAbsolutePath()
+                                + "' && chmod 644 '"
+                                + dst.getAbsolutePath() + "'", 300000);
+                if (!r.ok() || !dst.exists()) {
+                    flashLogLine(s("rom_flash_copy_failed", backupName));
+                    return;
+                }
+                // trim trailing zero padding: backup is full partition
+                // size, flashing it back whole is correct and safe.
+                flashFile = dst;
+                flashFileName = backupName;
+                ui.post(new Runnable() {
+                    @Override public void run() {
+                        refreshFlashPartitions();
+                        updateFlashStatus();
+                        confirmFlash();
+                    }
+                });
+            }
+        }, "sboost-restore-stage").start();
+    }
+
+    /** Catalog .img Flash button: download if needed, then flash flow. */
+    private void flashCatalogFile(final RomCatalog.RomFile f,
+            final Button dl, final ProgressBar bar,
+            final TextView status) {
+        final String partName = Flasher.partitionForKind(f.kind);
+        if (partName == null || flashBusy) return;
+        flashPartition = partName;
+        File base = getExternalFilesDir(null);
+        if (base == null) base = getCacheDir();
+        final File dest = new File(new File(base, "ROMs"), f.fileName);
+        if (dest.exists() && dest.length() > 0
+                && !"bad".equals(Flasher.imgMagic(dest))) {
+            flashFile = dest;
+            flashFileName = f.fileName;
+            refreshFlashPartitions();
+            updateFlashStatus();
+            confirmFlash();
+            return;
+        }
+        flashLogLine(s("rom_flash_download_first", f.fileName));
+        startRomDownload(f, dl, bar, status, new Runnable() {
+            @Override public void run() {
+                flashFile = dest;
+                flashFileName = f.fileName;
+                refreshFlashPartitions();
+                updateFlashStatus();
+                confirmFlash();
+            }
+        });
     }
 
     private void confirmReboot(final String target, String label) {

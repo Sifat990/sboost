@@ -53,14 +53,18 @@ right-to-left. Log output stays English (it is diagnostics). Translations
 are community-quality and not yet native-speaker reviewed — corrections
 are welcome.
 
-## Features (v0.3.0)
+## Features (v0.3.1)
 - **Custom ROM tab** (v0.3.0, Redmi A4 5G / Poco C75 5G "warm" only):
   MistOS 5.2 (tested), Evolution X 17.0 (untested initial build, red
   warning), TWRP 3.7.1. In-app file downloads with progress bar,
   percentage, MB/GB and live speed, saved to `Download/SBoost/ROMs/`;
   step-by-step flash guide; Reboot to Recovery / Fastboot buttons with
-  confirmation. No auto-flashing from running Android (unsafe) - you
-  flash in recovery yourself. The ROM list comes from `roms.json` in
+  confirmation. **Flasher built in (v0.3.1)**: flash recovery /
+  init_boot / boot / vendor_boot / dtbo / vbmeta .img files (storage
+  picker or catalog Flash button) with automatic partition backup
+  first, live progress, sha256 read-back verify and restore-from-
+  backup; ROM zips are device-assertion verified (wrong-device zips
+  blocked) and installed in recovery - never faked from Android. The ROM list comes from `roms.json` in
   this repo (jsDelivr -> raw, bundled fallback), so new ROMs appear
   without an app update. On non-warm phones downloads/reboot are
   disabled for safety. Language section unchanged (12 languages).

@@ -15,7 +15,21 @@ public class Base64 {
     }
 }
 JAVA
+mkdir -p "$OUT/stub/com/sifat/sboost"
+cat > "$OUT/stub/com/sifat/sboost/RomCatalog.java" <<'JAVA'
+package com.sifat.sboost;
+public final class RomCatalog {
+    public static final String TARGET_DEVICE = "warm";
+    static String safeFileName(String n) {
+        if (n == null || n.contains("/") || n.contains("..")
+                || n.contains("'") || n.contains(" ")) return "";
+        return n;
+    }
+}
+JAVA
 javac -encoding UTF-8 -d "$OUT" "$OUT/stub/android/util/Base64.java" \
+  "$OUT/stub/com/sifat/sboost/RomCatalog.java" \
+  app/src/com/sifat/sboost/Flasher.java \
   app/src/com/sifat/sboost/RootShell.java \
   app/src/com/sifat/sboost/SBoostConfig.java \
   app/src/com/sifat/sboost/ZramMath.java \

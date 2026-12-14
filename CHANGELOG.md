@@ -1,5 +1,31 @@
 # SBoost AI Changelog
 
+## v0.3.1 (2026-12-14) — Flasher engine inside ROM tab
+- **Actual flashing** (ported + hardened from Sifat's standalone
+  Flasher app): pick any .img from storage or tap **Flash** on a
+  catalog recovery/init_boot file (downloads with live speed first,
+  correct partition preselected). Safe partition list only -
+  recovery, init_boot, boot, vendor_boot, dtbo, vbmeta, detected on
+  device with slot handling; super/system/userdata/preloader/modem
+  are never offered.
+- **Safety chain**: warm-device check, image magic sanity (zip/HTML
+  blocked), file-vs-partition size check, battery <40% warning,
+  confirmation dialog naming file/partition/slot/size, **automatic
+  backup of the current partition** to
+  `Download/SBoost/Backup/<partition><slot>_<timestamp>.img` before
+  writing (flash aborts if backup fails), chunked root dd with live
+  progress/log, sync, sha256 read-back verify.
+- **Restore from backup** list; restoring also backs up current
+  partition first.
+- **ROM zip verify**: reads device assertion (metadata pre-device,
+  updater-script getprop asserts); wrong-device zips are BLOCKED with
+  the device name shown. Valid warm zips: copy to SD/OTG + reboot to
+  Recovery - ROM-zip installing still happens in recovery, never
+  faked from running Android.
+- i18n: 40 new keys x 12 languages (Bengali translated, others
+  English). Language section untouched. Safety defaults unchanged.
+- NOT device-tested: test backup/verify paths before a real flash.
+
 ## v0.3.0 (2026-12-14) — Custom ROM section (warm)
 - **New ROM tab**: custom ROMs for Redmi A4 5G / Poco C75 5G (warm)
   inside SBoost - no separate Flasher app needed. Catalog: MistOS 5.2

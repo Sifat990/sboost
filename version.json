@@ -1,6 +1,6 @@
 {
-  "versionCode": 13,
-  "versionName": "0.3.0",
-  "apkUrl": "https://github.com/Sifat990/sboost/releases/download/v0.3.0/SBoostAI.apk",
-  "notes": "v0.3.0: Custom ROM section for Redmi A4 5G / Poco C75 5G (warm) - MistOS 5.2 (tested), Evolution X 17.0 (untested, warning), TWRP 3.7.1. In-app downloads with progress/speed, flash guide, reboot to recovery/fastboot. ROM list updates from GitHub roms.json without an app update. Language section unchanged (12 languages)."
+  "versionCode": 14,
+  "versionName": "0.3.1",
+  "apkUrl": "https://github.com/Sifat990/sboost/releases/download/v0.3.1/SBoostAI.apk",
+  "notes": "v0.3.1: Flasher inside the ROM tab - flash recovery/init_boot/boot/vendor_boot/dtbo/vbmeta .img files (pick from storage or catalog Flash button), automatic partition backup first, live progress, read-back verify, restore from backup, ROM zip device-assertion verify (warm only). All custom ROMs for Redmi A4 5G / Poco C75 5G in one place."
 }

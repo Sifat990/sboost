@@ -279,6 +279,32 @@ public class TestMain {
         isTrue(!SystemApps.isProtected("com.example.bloat","",""),"bloat not protected");
         eq(SystemApps.exportFileName("My App!","com.x.y"),"My_App__com.x.y.apk","export filename");
 
+
+        // ---- v0.3.1 flasher safety
+        isTrue(Flasher.isSafePartition("recovery"),"safe recovery");
+        isTrue(Flasher.isSafePartition("init_boot"),"safe init_boot");
+        isTrue(!Flasher.isSafePartition("super"),"super never flashable");
+        isTrue(!Flasher.isSafePartition("userdata"),"userdata never");
+        isTrue(!Flasher.isSafePartition("preloader"),"preloader never");
+        isTrue(!Flasher.isSafePartition("system"),"system never");
+        eq(Flasher.partitionForKind("recovery"),"recovery","kind recovery");
+        eq(Flasher.partitionForKind("rom"),null,"kind rom no partition");
+        eq(Flasher.partitionForKind("gapps"),null,"kind gapps no partition");
+        eq(Flasher.imgMagicBytes("ANDROID!xxxx".getBytes(),12),"boot","magic boot");
+        eq(Flasher.imgMagicBytes("VNDRBOOTxxxx".getBytes(),12),"vendor_boot","magic vendor");
+        eq(Flasher.imgMagicBytes("AVB0xxxx".getBytes(),8),"vbmeta","magic vbmeta");
+        eq(Flasher.imgMagicBytes(new byte[]{(byte)0xD7,(byte)0xB7,(byte)0xAB,0x1E},4),"dtbo","magic dtbo");
+        eq(Flasher.imgMagicBytes("PK\u0003\u0004xxxx".getBytes(),8),"bad","magic zip bad");
+        eq(Flasher.imgMagicBytes("<html>xx".getBytes(),8),"bad","magic html bad");
+        eq(Flasher.partitionFromBackupName("recovery_a_20261214-151500.img"),"recovery","backup name recovery");
+        eq(Flasher.partitionFromBackupName("init_boot_b_20261214-151500.img"),"init_boot","backup name init_boot");
+        eq(Flasher.partitionFromBackupName("super_a_20261214-151500.img"),null,"backup name super rejected");
+        eq(Flasher.classifyZip("pre-device=warm\n",null,null).kind,"warm","zip metadata warm");
+        eq(Flasher.classifyZip("pre-device=beryllium\n",null,null).kind,"other","zip metadata other");
+        eq(Flasher.classifyZip(null,"assert(getprop(\"ro.product.device\") == \"warm\");",null).kind,"warm","zip updater warm");
+        eq(Flasher.classifyZip(null,"assert(getprop(\"ro.product.device\") == \"panther\");",null).kind,"other","zip updater other");
+        eq(Flasher.classifyZip(null,null,null).kind,"unknown","zip unknown");
+
         System.out.println("TESTS: "+pass+" pass, "+fail+" fail");
         if(fail>0) System.exit(1);
     }
