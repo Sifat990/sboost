@@ -1,5 +1,14 @@
 # SBoost AI Changelog
 
+## v0.3.5 (2026-12-14) — Storage: all volumes (SD + USB)
+- Storage card now enumerates **all volumes** via StorageManager
+  (fallback: external files dirs): internal storage ring as before,
+  plus SD card and USB pendrive (OTG) rows with label, usage % bar,
+  used/total/free. Unmounted volumes shown greyed.
+- Live refresh in the dashboard loop: plug/unplug appears without
+  restart. Fixed-height equal rows, smoothed %, rows rebuilt only
+  when the volume set changes (no jitter).
+
 ## v0.3.4 (2026-12-14) — Flasher: all partitions + device verification
 - Flasher now detects **all partitions** under /dev/block/by-name
   (slot-aware dedupe). Common partitions first (recovery, init_boot,

@@ -28,6 +28,10 @@ import android.net.TrafficStats;
 import android.view.Choreographer;
 import android.os.Environment;
 import android.os.StatFs;
+import android.os.storage.StorageManager;
+import android.os.storage.StorageVolume;
+import java.io.File;
+import java.util.LinkedHashMap;
 import android.telephony.TelephonyManager;
 import android.animation.ObjectAnimator;
 import android.animation.ValueAnimator;
@@ -791,6 +795,9 @@ public class MainActivity extends Activity {
     private TextView infoBattery, infoNetwork, infoThermal, infoDisplay;
     private TextView infoRamText, infoStorageText;
     private FxViews.RingGauge infoRamRing, infoStorageRing;
+    private LinearLayout infoVolumes;
+    private String volumeSignature = "";
+    private final Map<String, Float> volumeSmoothPct = new HashMap<>();
     private final Map<String, LinearLayout> modeCards = new HashMap<>();
 
     private void buildDashboard() {
@@ -1182,7 +1189,12 @@ public class MainActivity extends Activity {
         storC.addView(infoStorageRing);
         infoStorageText = text("—", 12, MUTED, false);
         infoStorageText.setGravity(Gravity.CENTER);
+        stabilizeInfoText(infoStorageText, 2);
         storC.addView(infoStorageText);
+        infoVolumes = new LinearLayout(this);
+        infoVolumes.setOrientation(LinearLayout.VERTICAL);
+        storC.addView(infoVolumes);
+        volumeSignature = "";
         addInfoRow(ramC, storC);
         updateInfoDynamic();
     }
@@ -1393,9 +1405,170 @@ public class MainActivity extends Activity {
             int storPct = DeviceInfo.percent(used, total);
             infoStorageRing.setPercent(storPct,
                     storPct >= 90 ? RED : GREEN);
-            infoStorageText.setText(s("used_of",
-                    DeviceInfo.formatGb(used), DeviceInfo.formatGb(total)));
+            infoStorageText.setText(s("storage_internal") + "\n"
+                    + s("used_of", DeviceInfo.formatGb(used),
+                    DeviceInfo.formatGb(total)));
         } catch (Exception ignored) {}
+        updateStorageVolumes();
+    }
+
+
+    // ---- storage volumes: internal ring above + SD / USB rows below.
+    // Enumerated every dashboard refresh so plug/unplug appears live;
+    // rows are rebuilt only when the volume set changes (no jitter).
+    private void updateStorageVolumes() {
+        if (infoVolumes == null) return;
+        try {
+            LinkedHashMap<String, String[]> vols =
+                    new LinkedHashMap<>(); // path -> [label, state]
+            StorageManager sm = (StorageManager)
+                    getSystemService(Context.STORAGE_SERVICE);
+            if (sm != null) {
+                for (StorageVolume v : sm.getStorageVolumes()) {
+                    if (v.isPrimary() || v.isEmulated()) continue;
+                    String path = null;
+                    try {
+                        if (Build.VERSION.SDK_INT >= 30
+                                && v.getDirectory() != null) {
+                            path = v.getDirectory().getAbsolutePath();
+                        }
+                    } catch (Exception ignored) {}
+                    if (path == null) {
+                        // pre-Android-11 path via reflection
+                        // (getPath removed from newer SDK stubs)
+                        try {
+                            Object r = StorageVolume.class
+                                    .getMethod("getPath").invoke(v);
+                            if (r != null) path = r.toString();
+                        } catch (Exception ignored) {}
+                    }
+                    String desc = null;
+                    try { desc = v.getDescription(this); }
+                    catch (Exception ignored) {}
+                    int kind = StorageVolumes.classify(v.isPrimary(),
+                            v.isEmulated(), v.isRemovable(), desc, path);
+                    String label = kind == StorageVolumes.USB
+                            ? s("storage_usb")
+                            : kind == StorageVolumes.SD_CARD
+                            ? s("storage_sd") : s("storage_other");
+                    if (desc != null && !desc.trim().isEmpty()
+                            && !desc.equalsIgnoreCase(label)) {
+                        label = label + " · " + desc.trim();
+                    }
+                    String key = path != null ? path : label;
+                    vols.put(key, new String[]{label, v.getState(),
+                            path == null ? "" : path});
+                }
+            }
+            // Fallback: app-specific dirs reveal removable volumes even
+            // when StorageManager hides them.
+            File[] ext = getExternalFilesDirs(null);
+            if (ext != null) {
+                for (File f : ext) {
+                    if (f == null) continue;
+                    String fp = f.getAbsolutePath();
+                    int idx = fp.indexOf("/Android/");
+                    String root = idx > 0 ? fp.substring(0, idx) : fp;
+                    if (root.contains("emulated")
+                            || vols.containsKey(root)) continue;
+                    int kind = StorageVolumes.classify(false, false,
+                            true, null, root);
+                    vols.put(root, new String[]{
+                            kind == StorageVolumes.USB
+                                    ? s("storage_usb")
+                                    : s("storage_sd"),
+                            Environment.MEDIA_MOUNTED, root});
+                }
+            }
+            List<String> keys = new ArrayList<>();
+            for (Map.Entry<String, String[]> e : vols.entrySet()) {
+                keys.add(e.getKey() + ":" + e.getValue()[1]);
+            }
+            String sig = StorageVolumes.signature(
+                    keys.toArray(new String[0]));
+            if (!sig.equals(volumeSignature)) {
+                volumeSignature = sig;
+                infoVolumes.removeAllViews();
+                for (Map.Entry<String, String[]> e : vols.entrySet()) {
+                    infoVolumes.addView(buildVolumeRow(e.getKey(),
+                            e.getValue()[0],
+                            Environment.MEDIA_MOUNTED.equals(
+                                    e.getValue()[1])
+                            || Environment.MEDIA_MOUNTED_READ_ONLY
+                                    .equals(e.getValue()[1])));
+                }
+            }
+            // Update values in place (fixed-height rows, smoothed %).
+            int i = 0;
+            for (Map.Entry<String, String[]> e : vols.entrySet()) {
+                if (i >= infoVolumes.getChildCount()) break;
+                View row = infoVolumes.getChildAt(i++);
+                TextView detail = (TextView) row.getTag();
+                ProgressBar bar = (ProgressBar)
+                        ((LinearLayout) row).getChildAt(1);
+                String path = e.getValue()[2];
+                boolean mounted = Environment.MEDIA_MOUNTED.equals(
+                        e.getValue()[1])
+                        || Environment.MEDIA_MOUNTED_READ_ONLY.equals(
+                                e.getValue()[1]);
+                if (!mounted || path.isEmpty()) {
+                    detail.setText(s("storage_not_mounted"));
+                    bar.setProgress(0);
+                    continue;
+                }
+                try {
+                    StatFs fs = new StatFs(path);
+                    long total = fs.getTotalBytes();
+                    long free = fs.getAvailableBytes();
+                    long used = total - free;
+                    int pct = DeviceInfo.percent(used, total);
+                    Float prev = volumeSmoothPct.get(e.getKey());
+                    float smooth = StorageVolumes.smoothPercent(
+                            prev == null ? -1f : prev, pct);
+                    volumeSmoothPct.put(e.getKey(), smooth);
+                    bar.setProgress(Math.round(smooth));
+                    bar.setProgressTintList(ColorStateList.valueOf(
+                            pct >= 90 ? RED : GREEN));
+                    detail.setText(s("storage_volume_detail",
+                            String.valueOf(pct),
+                            DeviceInfo.formatGb(used),
+                            DeviceInfo.formatGb(total),
+                            DeviceInfo.formatGb(free)));
+                } catch (Exception ex) {
+                    detail.setText(s("storage_not_mounted"));
+                    bar.setProgress(0);
+                }
+            }
+        } catch (Exception ignored) {}
+    }
+
+    private LinearLayout buildVolumeRow(String key, String label,
+                                        boolean mounted) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(58));
+        lp.topMargin = dp(8);
+        row.setLayoutParams(lp);
+        TextView title = text(label, 12, mounted ? TEXT : MUTED, true);
+        stabilizeInfoText(title, 1);
+        row.addView(title);
+        ProgressBar bar = new ProgressBar(this, null,
+                android.R.attr.progressBarStyleHorizontal);
+        bar.setMax(100);
+        LinearLayout.LayoutParams barLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(8));
+        barLp.topMargin = dp(4); barLp.bottomMargin = dp(4);
+        bar.setLayoutParams(barLp);
+        bar.setProgressTintList(ColorStateList.valueOf(GREEN));
+        bar.setProgressBackgroundTintList(
+                ColorStateList.valueOf(Color.rgb(42, 50, 64)));
+        row.addView(bar);
+        TextView detail = text("—", 11, MUTED, false);
+        stabilizeInfoText(detail, 1);
+        row.addView(detail);
+        row.setTag(detail);
+        return row;
     }
 
     private String thermalStateKeySafe() {

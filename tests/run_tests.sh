@@ -39,6 +39,7 @@ javac -encoding UTF-8 -d "$OUT" "$OUT/stub/android/util/Base64.java" \
   app/src/com/sifat/sboost/ChargeMath.java \
   app/src/com/sifat/sboost/ChargeControl.java \
   app/src/com/sifat/sboost/DeviceInfo.java \
+  app/src/com/sifat/sboost/StorageVolumes.java \
   app/src/com/sifat/sboost/GameMode.java \
   app/src/com/sifat/sboost/RomInfo.java \
   app/src/com/sifat/sboost/SystemApps.java \

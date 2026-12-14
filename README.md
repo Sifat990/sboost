@@ -53,7 +53,10 @@ right-to-left. Log output stays English (it is diagnostics). Translations
 are community-quality and not yet native-speaker reviewed — corrections
 are welcome.
 
-## Features (v0.3.4)
+## Features (v0.3.5)
+- **Storage: all volumes** (v0.3.5) — internal ring plus SD card and
+  USB pendrive (OTG) rows with live usage % bars; plug/unplug appears
+  without restarting the app.
 - **Flasher tab** (Redmi A4 5G / Poco C75 5G "warm" only): pick any
   .img file yourself - for any custom ROM - and flash it to a common
   partition (recovery / init_boot / boot / vendor_boot / dtbo /

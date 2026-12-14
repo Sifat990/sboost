@@ -336,5 +336,11 @@
   "rom_flash_verify_blocked": "⛔ BLOCKED — wrong device / mismatch (%s). This file does not match your phone's current partition. Flashing it could brick the phone.",
   "rom_flash_verify_extra_title": "⚠ Flash at your own risk?",
   "rom_flash_verify_extra_body": "This file could not be verified for your phone. It may still work — but if it is for another phone, flashing can brick yours. A backup will be taken first.\n\nFlash at your own risk?",
-  "rom_flash_own_risk_button": "Flash at my own risk"
+  "rom_flash_own_risk_button": "Flash at my own risk",
+  "storage_internal": "Internal storage",
+  "storage_sd": "SD Card",
+  "storage_usb": "USB Drive",
+  "storage_other": "External storage",
+  "storage_not_mounted": "Not mounted",
+  "storage_volume_detail": "%s%% · %s used of %s · %s free"
 }

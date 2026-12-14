@@ -363,6 +363,16 @@ public class TestMain {
         eq(Flasher.classifyZip(null,"assert(getprop(\"ro.product.device\") == \"panther\");",null).kind,"other","zip updater other");
         eq(Flasher.classifyZip(null,null,null).kind,"unknown","zip unknown");
 
+        // ---- StorageVolumes
+        eq(StorageVolumes.classify(true,false,false,"Internal","/storage/emulated/0"),StorageVolumes.INTERNAL,"vol internal");
+        eq(StorageVolumes.classify(false,true,false,null,"/storage/emulated/0"),StorageVolumes.INTERNAL,"vol emulated");
+        eq(StorageVolumes.classify(false,false,true,"SD card","/storage/1234-ABCD"),StorageVolumes.SD_CARD,"vol sd");
+        eq(StorageVolumes.classify(false,false,true,"USB drive","/storage/usb"),StorageVolumes.USB,"vol usb desc");
+        eq(StorageVolumes.classify(false,false,true,null,"/storage/usbotg"),StorageVolumes.USB,"vol usb path");
+        eq(StorageVolumes.classify(false,false,false,"Other","/mnt/x"),StorageVolumes.OTHER,"vol other");
+        eq(StorageVolumes.smoothPercent(-1f,50),50f,"vol smooth init");
+        isTrue(StorageVolumes.smoothPercent(50f,100)>50f && StorageVolumes.smoothPercent(50f,100)<100f,"vol smooth step");
+        eq(StorageVolumes.signature(new String[]{"a:mounted","b:unmounted"}),"a:mounted|b:unmounted|","vol signature");
         System.out.println("TESTS: "+pass+" pass, "+fail+" fail");
         if(fail>0) System.exit(1);
     }

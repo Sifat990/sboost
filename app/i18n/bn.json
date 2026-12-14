@@ -336,5 +336,11 @@
   "rom_flash_verify_blocked": "⛔ ব্লক করা হলো — ভুল ডিভাইস / অমিল (%s)। এই ফাইল আপনার ফোনের বর্তমান partition-এর সাথে মেলে না। ফ্ল্যাশ করলে ফোন brick হতে পারে।",
   "rom_flash_verify_extra_title": "⚠ নিজের ঝুঁকিতে ফ্ল্যাশ করবেন?",
   "rom_flash_verify_extra_body": "এই ফাইল আপনার ফোনের জন্য যাচাই করা যায়নি। কাজ করতে পারে — কিন্তু অন্য ফোনের ফাইল হলে ফ্ল্যাশ করলে আপনার ফোন brick হতে পারে। আগে backup নেওয়া হবে।\n\nনিজের ঝুঁকিতে ফ্ল্যাশ করবেন?",
-  "rom_flash_own_risk_button": "নিজের ঝুঁকিতে ফ্ল্যাশ"
+  "rom_flash_own_risk_button": "নিজের ঝুঁকিতে ফ্ল্যাশ",
+  "storage_internal": "ইন্টারনাল স্টোরেজ",
+  "storage_sd": "মেমোরি কার্ড (SD)",
+  "storage_usb": "পেনড্রাইভ (USB)",
+  "storage_other": "এক্সটার্নাল স্টোরেজ",
+  "storage_not_mounted": "মাউন্ট করা নেই",
+  "storage_volume_detail": "%s%% · %s ব্যবহার, মোট %s · %s ফাঁকা"
 }
